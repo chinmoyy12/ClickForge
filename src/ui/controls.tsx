@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { EASES, isAnim, val } from '../core/anim';
 import type { Anim, Ease } from '../core/types';
@@ -16,7 +17,7 @@ export function Slider({ label, value, min, max, step, def, onChange, unit = '',
   const done = () => { if (edit !== null) { const v = parseFloat(edit.replace(',', '.')); if (Number.isFinite(v)) onChange(clamp(v)); setEdit(null); } };
   const a = pct(z), b = pct(value);
   return <div className={`fld ${temper ? 'temper' : ''}`} title={hint}><label onDoubleClick={() => def !== undefined && onChange(def)}>{label}</label><div className="trk" ref={ref} role="slider" tabIndex={0} aria-label={label} aria-valuemin={min} aria-valuemax={max} aria-valuenow={Number(value.toFixed(4))} onPointerDown={drag} onKeyDown={key} onDoubleClick={() => def !== undefined && onChange(def)}><i className="bar" /><i className="fill" style={{ left: `${Math.min(a, b) * 100}%`, width: `${Math.abs(b - a) * 100}%`, ...(temper ? { backgroundSize: `${100 / Math.max(0.01, b)}% 100%` } : {}) }} /><i className="nub" style={{ left: `${b * 100}%` }} /></div>
-    <input className="num" value={edit ?? `${fmt(value, st)}${unit}`} aria-label={`${label} value`} onFocus={(e) => { setEdit(fmt(value, st)); const t = e.target; setTimeout(() => t.select()); }} onChange={(e) => setEdit(e.target.value)} onBlur={done} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') { done(); (e.target as HTMLInputElement).blur(); } if (e.key === 'Escape') { setEdit(null); (e.target as HTMLInputElement).blur(); } }} />{keys ?? <span className="kf" />}</div>;
+    <input className="num" value={edit ?? `${fmt(value, st)}${unit}`} aria-label={`${label} value`} onFocus={(e) => { const t = e.target; flushSync(() => setEdit((x) => x ?? fmt(value, st))); t.select(); const was = t.value; /* a mouse click clears the selection afterwards */ setTimeout(() => { if (t.value === was) t.select(); }); }} onChange={(e) => setEdit(e.target.value)} onBlur={done} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') { done(); (e.target as HTMLInputElement).blur(); } if (e.key === 'Escape') { setEdit(null); (e.target as HTMLInputElement).blur(); } }} />{keys ?? <span className="kf" />}</div>;
 }
 /** Slider bound to an animatable value at a local frame, with its keyframe button. */
 export function AnimSlider({ label, a, t, onAnim, onKey, onStep, ...r }: { label: string; a: Anim; t: number; onAnim: (v: number) => void; onKey: () => void; onStep: (d: 1 | -1) => void; min: number; max: number; def?: number; unit?: string; step?: number; temper?: boolean; scale?: number; hint?: string }) {
