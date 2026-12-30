@@ -26,13 +26,13 @@ export function clipFromMedia(m: Media, start: number, fps: Rational): Clip {
   c.dur = durFrames(c.speed, len, fps);
   return c;
 }
-export const newTrack = (kind: TrackKind, name: string): Track => ({ id: uid('t'), kind, name, clips: [], trans: [], hidden: false, locked: false, muted: false, solo: false, height: kind === 'video' ? 58 : kind === 'audio' ? 46 : 34, duck: 0 });
+export const newTrack = (kind: TrackKind, name: string): Track => ({ id: uid('t'), kind, name, clips: [], trans: [], hidden: false, locked: false, muted: false, solo: false, height: kind === 'video' ? 60 : kind === 'audio' ? 40 : 30, duck: 0 });
 
 export function newProject(name = 'Untitled reel', w = 1080, h = 1920, fps: Rational = { n: 30, d: 1 }): Project {
   return {
     app: 'clickforge', schema: SCHEMA, id: uid('p'), name, created: new Date().toISOString(),
     settings: { w, h, fps, bg: '#000000', masterGain: 0 }, media: {}, luts: {},
-    tracks: [newTrack('video', 'Video 1'), newTrack('video', 'Overlay'), newTrack('text', 'Text'), newTrack('audio', 'Audio 1'), newTrack('audio', 'Music')],
+    tracks: [newTrack('video', 'Video 1'), { ...newTrack('video', 'Overlay'), height: 42 }, newTrack('text', 'Text'), newTrack('audio', 'Audio 1'), newTrack('audio', 'Music')],
     markers: [], inOut: null,
   };
 }

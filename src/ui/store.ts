@@ -22,7 +22,7 @@ export const useStore = create<State>(() => ({
 }));
 export const get = useStore.getState, set = useStore.setState;
 let tid = 0;
-export function toast(text: string, kind: Toast['kind'] = 'ok', action?: Toast['action']) { const id = ++tid; set((s) => ({ toasts: [...s.toasts.filter((t) => t.text !== text), { id, kind, text, action }].slice(-3) })); setTimeout(() => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })), kind === 'ok' ? 3200 : 7000); }
+export function toast(text: string, kind: Toast['kind'] = 'ok', action?: Toast['action']) { const id = ++tid; set((s) => ({ toasts: [...s.toasts.filter((t) => t.text !== text && (kind !== 'ok' || t.kind !== 'ok')), { id, kind, text, action }].slice(-2) })); setTimeout(() => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })), kind === 'ok' ? 3200 : 7000); }
 export const fail = (e: unknown) => { const m = e instanceof Error ? e.message : String(e); if (!(e instanceof ApplyError)) cf.log('warn', e instanceof Error ? e.stack ?? m : m); toast(m, e instanceof ApplyError ? 'warn' : 'error'); };
 
 /** The only way the project changes. The edit runs on a copy; if it throws or fails validation nothing is kept. Same `key` within a second merges into one undo step. */
@@ -48,6 +48,8 @@ export function apply(pr: Preset, ctx?: Partial<Ctx>): boolean {
   const ok = commit(pr.name, (p) => { const cutAt = s.cut ? p.tracks.flatMap((t) => t.trans).find((r) => r.id === s.cut)?.b : undefined; const r = applyPreset(p, pr, { selection: ctx?.selection ?? s.sel, cut: ctx?.cut ?? (pr.cat === 'transition' ? cutAt : undefined), playhead: ctx?.playhead ?? s.playhead }); msg = r.message; sel = r.select; cut = r.selectCut; return r.project; });
   if (!ok) return false;
   set({ ...(cut ? { cut, sel: [] } : sel ? { sel, cut: null } : {}), ...(SECTION_TAB[pr.cat] && !pr.audio?.sfx ? { tab: SECTION_TAB[pr.cat]! } : {}) });
+  // a new title starts invisible while it animates in, so show it settled
+  if (pr.cat === 'text' && sel?.length === 1) { const c = find(get().project, sel[0])?.clip, r = get().project.settings.fps; if (c && !find(s.project, c.id)) set({ playhead: c.start + Math.min(c.dur >> 1, Math.round(((c.text?.anim.inDur ?? 0) * r.n) / r.d) + 6) }); }
   saveSettings({ recent: [pr.id, ...s.settings.recent.filter((x) => x !== pr.id)].slice(0, 40), used: { ...s.settings.used, [pr.id]: (s.settings.used[pr.id] ?? 0) + 1 } });
   toast(msg, msg.includes('real frames') ? 'warn' : 'ok', { label: 'Undo', run: undo }); return true;
 }

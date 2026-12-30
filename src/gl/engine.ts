@@ -223,7 +223,7 @@ export class Engine {
       if (m.kind === 'image') { out.push({ media: m, index: 0 }); return; }
       const local = frame - c.start, sec = stepped(c, local / fps, local);
       for (const s of sourceFrames(c, m, sec, p)) out.push({ media: m, index: s.index });
-      if (!opts.bypassFx) for (const f of c.fx) if (active(f, local)) for (const o of f.ops) { const h = FX[o.fx]?.hist; if (h) { const d = val((o.p.delay as number) ?? 0.07, local); for (let k = 1; k <= h; k++) out.push({ media: m, index: sourceFrames(c, m, Math.max(0, sec - d * k), p)[0].index }); } }
+      if (!opts.bypassFx) for (const f of c.fx) if (active(f, local)) for (const o of f.ops) { const h = FX[o.fx]?.hist; if (h) { const d = val((o.p.delay ?? FX[o.fx].ps.find((x) => x.k === 'delay')!.d) as number, local); for (let k = 1; k <= h; k++) out.push({ media: m, index: sourceFrames(c, m, Math.max(0, sec - d * k), p)[0].index }); } }
     };
     for (const t of p.tracks) { if (t.kind === 'audio' || t.hidden) continue; const s = activePair(t, frame); if (s?.clip) add(s.clip); if (s?.a) { add(s.a); add(s.b!); } }
     const seen = new Set<string>();

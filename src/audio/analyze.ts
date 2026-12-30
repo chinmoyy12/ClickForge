@@ -21,13 +21,14 @@ export type Beats = { bpm: number; beats: number[]; confidence: number };
 /** Tempo from onset autocorrelation, then dynamic-programming beat tracking (after Ellis, 2007). Times in seconds. */
 export function detectBeats(b: Stereo): Beats {
   const o = onsets(b), n = o.length; let mean = 0, sd = 0; for (const v of o) mean += v / n; for (const v of o) sd += (v - mean) ** 2 / n; sd = Math.sqrt(sd) || 1;
-  if (n < RATE * 1.5 || sd < 0.02) return { bpm: 0, beats: [], confidence: 0 };
+  let top = 0; for (let i = 4; i < n; i++) if (o[i] > top) top = o[i];
+  if (n < RATE * 1.5 || top < 2) return { bpm: 0, beats: [], confidence: 0 };
   const e = o.map((v) => v / sd), lo = Math.floor((60 / 200) * RATE), hi = Math.ceil((60 / 55) * RATE); let ac0 = 0; for (const v of e) ac0 += v * v;
   const ac = (l: number) => { let s = 0; for (let i = l; i < n; i++) s += e[i] * e[i - l]; return s / ac0; };
   let best = 0, lag = lo; const A: number[] = [];
-  for (let l = lo; l <= hi * 2; l++) A[l] = ac(l);
+  for (let l = lo; l <= Math.min(n - 1, hi * 4 + 1); l++) A[l] = ac(l);
   const at = (l: number) => { const i = Math.floor(l), f = l - i; return (A[i] ?? 0) * (1 - f) + (A[i + 1] ?? 0) * f; };
-  for (let l = lo; l <= hi; l += 0.25) { const bpm = (60 * RATE) / l, s = (at(l) + 0.5 * at(l * 2)) * Math.exp(-0.5 * (Math.log2(bpm / 122) / 0.95) ** 2); if (s > best) { best = s; lag = l; } }
+  for (let l = lo; l <= hi; l += 0.25) { const bpm = (60 * RATE) / l, s = (at(l) + 0.5 * at(l * 2) + 0.6 * at(l * 4)) * Math.exp(-0.5 * (Math.log2(bpm / 122) / 0.95) ** 2); if (s > best) { best = s; lag = l; } }
   const score = new Float64Array(n), from = new Int32Array(n).fill(-1), tight = 90; let mx = 0;
   for (let i = 0; i < n; i++) { let bs = 0, bj = -1; for (let j = Math.max(0, Math.round(i - 2 * lag)); j <= i - lag / 2; j++) { const s = score[j] - tight * Math.log((i - j) / lag) ** 2; if (s > bs) { bs = s; bj = j; } } score[i] = e[i] + bs; from[i] = bj; if (score[i] > mx) mx = score[i]; }
   let end = n - 1; for (let i = n - 1; i > n - 1 - lag * 1.5 && i >= 0; i--) if (score[i] > score[end]) end = i;

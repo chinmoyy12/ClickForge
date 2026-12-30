@@ -33,7 +33,7 @@ export const COLOR: Record<string, R[]> = {
     ['Cinema Print', 'Dense blacks, soft roll-off, warm whites', 'print film cinema dense', { contrast: 0.42, soft: 1, hh: 0.1, hs: 0.3, sh: 0.55, ss: 0.25, blacks: -0.12, sat: 0.05 }, [['halation', { amount: 0.45, radius: 26 }], grain(0.15)]],
   ],
   'Food and cafe': [
-    ['Food Boost', 'Rich reds and golds, clean whites', 'food cafe restaurant appetizing', { exposure: 0.15, contrast: 0.25, vib: 0.4, temp: 0.16, hueSat: [0.35, 0.4, 0.1, 0.12, -0.4, -0.45, -0.3, 0.1], highlights: 0.1 }, [['sharpen', { amount: 0.5, radius: 9 }]]],
+    ['Food Boost', 'Rich reds and golds, clean whites', 'food cafe restaurant appetizing', { exposure: 0.16, contrast: 0.22, vib: 0.28, temp: 0.08, hueSat: [0.22, 0.2, 0.1, 0.15, -0.4, -0.45, -0.3, 0.05], highlights: 0.12, soft: 0.4 }, [['sharpen', { amount: 0.5, radius: 9 }]]],
     ['Cafe Latte', 'Coffee browns and milky whites', 'cafe coffee brown cosy', { temp: 0.24, sat: -0.18, hh: 0.1, hs: 0.35, sh: 0.06, ss: 0.42, fade: 0.09, soft: 0.6, hueSat: [0, 0.18, -0.3, -0.55, -0.6, -0.6, -0.4, 0] }],
     ['Burger Bold', 'Punchy, hot and glossy', 'burger fast food bold', { contrast: 0.45, sat: 0.28, temp: 0.12, hueSat: [0.45, 0.45, 0.25, 0.3, -0.2, -0.3, 0, 0], blacks: -0.15 }, [['sharpen', { amount: 0.8, radius: 6 }]]],
     ['Fresh Greens', 'Crisp salads and herbs', 'salad fresh green healthy', { exposure: 0.25, contrast: 0.18, temp: -0.05, hueSat: [0.15, 0.1, 0.45, 0.5, 0.05, -0.2, 0, 0], hueHue: [0, 0, 0.02, 0.01, 0, 0, 0, 0], whites: 0.2 }],

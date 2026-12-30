@@ -22,7 +22,7 @@ const window_ = (m: Media, secs: number, k: number) => { const total = m.dur / T
 export function autoEdit(p: Project, lib: Library, style: Style, media: Media[], music: Media | null, beats: number[], opts: { title: string; max: number }): Project {
   const fps = fpsOf(p.settings.fps), vis = media.filter((m) => m.kind !== 'audio'); if (!vis.length) throw new Error('Add at least one video or picture first.');
   let q: Project = { ...p, media: { ...p.media, ...Object.fromEntries([...vis, ...(music ? [music] : [])].map((m) => [m.id, m])) }, tracks: p.tracks.map((t) => ({ ...t, clips: [], trans: [], duck: 0 })), markers: [] };
-  const rounds = vis.length < 4 ? Math.ceil(6 / vis.length) : 1, want = Math.min(vis.length * rounds, 40), cuts: number[] = [0]; const end = Math.min(opts.max, music ? music.dur / TICKS : opts.max);
+  const end = Math.min(opts.max, music ? music.dur / TICKS : opts.max), want = Math.min(40, vis.length < 3 ? 6 : vis.length * 3, Math.ceil(end / style.secs)), cuts: number[] = [0];
   const usable = beats.filter((b) => b > 0.25 && b < end);
   if (usable.length >= style.every) { const off = usable.findIndex((b) => b >= style.secs * 0.6); for (let i = Math.max(0, off); i < usable.length && cuts.length <= want; i += style.every) cuts.push(usable[i]); if (cuts.length <= want && end - cuts[cuts.length - 1] > 0.6) cuts.push(Math.min(end, cuts[cuts.length - 1] + style.secs)); }
   else for (let i = 1; i <= want && i * style.secs <= end + 0.01; i++) cuts.push(i * style.secs);
@@ -43,8 +43,9 @@ export function autoEdit(p: Project, lib: Library, style: Style, media: Media[],
   const tr = style.transitions.map((t) => lib.get(t)).filter((x) => !!x);
   if (tr.length && cuts.length > 2) q = applyToAllCuts(q, tr, v.id).project;
   if (music) { const c = clipFromMedia(music, 0, p.settings.fps); c.dur = Math.min(c.dur, Math.round(cuts[cuts.length - 1] * fps)); c.srcLen = Math.round((c.dur / fps) * TICKS); c.audio.fadeOut = Math.min(c.dur >> 1, Math.round(fps)); q = place(q, c, a[a.length - 1]?.id); q = { ...q, markers: beats.filter((b) => b * fps < c.dur).map((b) => ({ id: uid('b'), t: Math.round(b * fps), kind: 'beat' as const, label: '' })) }; }
-  const text = lib.get(style.title); if (text) q = place(q, textClip(q, text, Math.round(0.2 * fps), opts.title || style.titleText, Math.min(2.6, cuts[cuts.length - 1] - 0.3)));
+  const text = lib.get(style.title); if (text) { const c = textClip(q, text, Math.round(0.2 * fps), opts.title || style.titleText, Math.min(2.6, cuts[cuts.length - 1] - 0.3)); c.tf.x = 0; q = place(q, c); }
   const sfx = style.sfx && lib.get(style.sfx); if (sfx) for (const t of cuts.slice(1, -1)) { const d = (sfx.audio!.sfx!.p.dur ?? 0.6) * 0.5; q = applyPreset(q, sfx, { selection: [], playhead: Math.max(0, Math.round((t - d) * fps)) }).project; }
+  const stop = Math.round(cuts[cuts.length - 1] * fps); q = { ...q, tracks: q.tracks.map((t) => ({ ...t, clips: t.clips.filter((c) => c.start < stop).map((c) => (c.start + c.dur > stop ? { ...c, dur: stop - c.start } : c)) })) };
   q = tidy(q); const e = validate(q); if (e.length) throw new Error(e[0]); return q;
 }
 /** Move cuts on a track to the nearest beat by trimming clip ends. */

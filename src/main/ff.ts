@@ -42,6 +42,8 @@ export async function probe(file: string, id: string): Promise<Probed> {
     m.hdr = v.color_transfer === 'arib-std-b67' || v.color_transfer === 'smpte2084'; m.cs = v.color_space; m.alpha = /yuva|rgba|bgra|argb|gbrap/.test(v.pix_fmt ?? '');
     if (!(sec > 0)) throw new MediaError(`${m.name} has no readable length. It may be cut short.`);
     m.frames = Math.max(1, Math.round((sec * m.fps.n) / m.fps.d)); m.dur = Math.round(((m.frames * m.fps.d) / m.fps.n) * TICKS);
+    // a header can survive when the pictures did not, so decode one before accepting the file
+    try { const { out } = await run('ffmpeg', ['-v', 'error', '-i', file, '-map', '0:v:0', '-frames:v', '1', '-vf', 'scale=16:16,format=gray', '-f', 'rawvideo', 'pipe:1']); if (!out.length) throw new Error('empty'); } catch { throw new MediaError(`${m.name} opens, but its pictures cannot be decoded. The file is damaged or was not fully copied.`); }
   } else { if (!(sec > 0)) throw new MediaError(`${m.name} has no readable length.`); m.dur = Math.round(sec * TICKS); }
   return m;
 }

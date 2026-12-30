@@ -20,21 +20,30 @@ class Decoder {
   private open(at: number) { this.kill(); this.next = at; this.eof = false; this.buf = []; this.have = 0; const c = start('ffmpeg', ['-v', 'error', ...seekTo(this.m, at), '-i', this.m.path, '-map', '0:v:0', '-an', '-sn', '-vf', `${videoFilter(this.m, this.w, this.h, 'bt709')},format=yuv420p`, '-f', 'rawvideo', 'pipe:1']); this.c = c; c.stdout!.on('data', (d: Buffer) => { if (this.c !== c) return; this.buf.push(d); this.have += d.length; if (this.have > this.size * 3) c.stdout!.pause(); this.wake?.(); }); c.stderr!.on('data', (d) => (this.err = (this.err + d).slice(-2000))); c.on('close', () => { if (this.c === c) { this.eof = true; this.wake?.(); } }); c.on('error', () => { if (this.c === c) { this.eof = true; this.wake?.(); } }); }
   kill() { const c = this.c; this.c = null; if (c && c.exitCode === null) c.kill('SIGKILL'); }
   private async read(): Promise<Uint8Array | null> { while (this.have < this.size && !this.eof) { this.c?.stdout!.resume(); await new Promise<void>((r) => (this.wake = r)); this.wake = null; } if (this.have < this.size) return null; const o = new Uint8Array(this.size); let n = 0; while (n < this.size) { const b = this.buf[0], k = Math.min(b.length, this.size - n); o.set(k === b.length ? b : b.subarray(0, k), n); n += k; if (k === b.length) this.buf.shift(); else this.buf[0] = b.subarray(k); } this.have -= this.size; if (this.have < this.size * 2) this.c?.stdout!.resume(); return o; }
-  async need(i: number) {
+  /** How far a request is from where this decoder is reading; Infinity when it would have to restart. */
+  reach(i: number) { return this.cache.has(i) ? -1 : this.c && i >= this.next && i <= this.next + 75 ? i - this.next : Infinity; }
+  used = 0;
+  async need(i: number, keep: Set<number>) {
     if (this.cache.has(i)) { this.prevReq = i; return; }
     const back = i < this.prevReq; this.prevReq = i;
     if (!this.c || i < this.next || i > this.next + 75) this.open(back ? Math.max(0, i - Math.min(30, this.maxCache - 6)) : Math.max(0, i));
     while (this.next <= i) { const f = await this.read(); const k = this.next++; if (!f) { if (!this.last) throw new MediaError(`${this.m.name} could not be decoded. ${this.err.trim().split('\n').pop() ?? ''}`); this.cache.set(k, this.last); if (k >= i) break; continue; } this.last = f; this.cache.set(k, f); }
-    if (this.cache.size > this.maxCache) for (const k of [...this.cache.keys()].sort((a, b) => Math.abs(b - i) - Math.abs(a - i)).slice(0, this.cache.size - this.maxCache)) this.cache.delete(k);
+    if (this.cache.size > this.maxCache) for (const k of [...this.cache.keys()].filter((x) => !keep.has(x)).sort((a, b) => Math.abs(b - i) - Math.abs(a - i)).slice(0, this.cache.size - this.maxCache)) this.cache.delete(k);
   }
 }
 export class FileProvider implements FrameProvider {
-  dec = new Map<string, Decoder>(); stills = new Map<string, ImageBitmap>();
+  dec = new Map<string, Decoder[]>(); private tick = 0; stills = new Map<string, ImageBitmap>();
   constructor(private W: number, private H: number, private stillPath: Record<string, string>, private big = 1) {}
-  private decoder(m: Media) { let d = this.dec.get(m.id); if (!d) { const lim = Math.max(this.W, this.H) * this.big, s = Math.min(1, Math.max(lim / Math.max(m.w, m.h), Math.max(this.W / m.w, this.H / m.h) * this.big)); const w = even(m.w * s), h = even(m.h * s); d = new Decoder(m, w, h, Math.max(12, Math.min(64, Math.floor(420e6 / (w * h * 1.5))))); this.dec.set(m.id, d); } return d; }
-  async load(list: Need[]) { for (const n of list) { if (n.media.kind === 'image') { if (!this.stills.has(n.media.id)) this.stills.set(n.media.id, await createImageBitmap(new Blob([fs.readFileSync(this.stillPath[n.media.id] ?? n.media.path)]), { premultiplyAlpha: 'premultiply' })); } else await this.decoder(n.media).need(n.index); } }
-  get(m: Media, i: number): { src: Src; exact: boolean } | null { if (m.kind === 'image') { const b = this.stills.get(m.id); return b ? { src: { key: `img:${m.id}`, w: b.width, h: b.height, bitmap: b, still: true }, exact: true } : null; } const d = this.dec.get(m.id), f = d?.cache.get(i); return d && f ? { src: { key: `v:${m.id}:${i}`, w: d.w, h: d.h, yuv: f }, exact: true } : null; }
-  close() { for (const d of this.dec.values()) d.kill(); for (const b of this.stills.values()) b.close(); }
+  /** Pick the decoder already reading near this frame. Two clips cut from one file each get their own, so a transition between them does not thrash. */
+  private decoder(m: Media, i: number) {
+    let l = this.dec.get(m.id); if (!l) this.dec.set(m.id, (l = []));
+    const best = l.reduce<Decoder | null>((a, d) => (!a || d.reach(i) < a.reach(i) ? d : a), null); if (best && best.reach(i) < Infinity) return best;
+    const idle = l.find((d) => this.tick - d.used > 40); if (idle) return idle; if (l.length >= 4) return l.reduce((a, d) => (d.used < a.used ? d : a));
+    const lim = Math.max(this.W, this.H) * this.big, s = Math.min(1, Math.max(lim / Math.max(m.w, m.h), Math.max(this.W / m.w, this.H / m.h) * this.big)), w = even(m.w * s), h = even(m.h * s), d = new Decoder(m, w, h, Math.max(12, Math.min(64, Math.floor(420e6 / (w * h * 1.5))))); l.push(d); return d;
+  }
+  async load(list: Need[]) { this.tick++; const keep = new Set(list.map((n) => n.index)); for (const n of list) { if (n.media.kind === 'image') { if (!this.stills.has(n.media.id)) this.stills.set(n.media.id, await createImageBitmap(new Blob([fs.readFileSync(this.stillPath[n.media.id] ?? n.media.path)]), { premultiplyAlpha: 'premultiply' })); } else { const d = this.decoder(n.media, n.index); d.used = this.tick; await d.need(n.index, keep); } } }
+  get(m: Media, i: number): { src: Src; exact: boolean } | null { if (m.kind === 'image') { const b = this.stills.get(m.id); return b ? { src: { key: `img:${m.id}`, w: b.width, h: b.height, bitmap: b, still: true }, exact: true } : null; } const d = this.dec.get(m.id)?.find((x) => x.cache.has(i)), f = d?.cache.get(i); return d && f ? { src: { key: `v:${m.id}:${i}`, w: d.w, h: d.h, yuv: f }, exact: true } : null; }
+  close() { for (const l of this.dec.values()) for (const d of l) d.kill(); for (const b of this.stills.values()) b.close(); }
 }
 export function readPcm(file: string): Stereo { const b = fs.readFileSync(file), s = new Int16Array(b.buffer, b.byteOffset, b.length >> 1), n = s.length >> 1, l = new Float32Array(n), r = new Float32Array(n); for (let i = 0; i < n; i++) { l[i] = s[i * 2] / 32768; r[i] = s[i * 2 + 1] / 32768; } return [l, r]; }
 export function soundStore(pcm: Record<string, string>) { const c = new Map<string, Stereo>(); return { get(id: string) { let b = c.get(id); if (!b && pcm[id]) { b = readPcm(pcm[id]); c.set(id, b); } return b; } }; }
