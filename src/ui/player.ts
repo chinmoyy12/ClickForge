@@ -48,7 +48,9 @@ class Player {
   private warmT = 0; private warm() { clearTimeout(this.warmT); this.warmT = window.setTimeout(() => { const b = Math.floor((get().playhead / fpsOf(get().project.settings.fps)) * SR / BLOCK); this.request(b); this.request(b + 1); }, 350); }
   private request(i: number) { if (i < 0 || this.blocks.has(i) || this.asked.has(i)) return; this.asked.add(i); this.worker.postMessage({ type: 'block', index: i, rev: this.rev }); }
   size(): [number, number] { const { w, h } = get().project.settings, q = get().quality; const short = Math.min(w, h, q === 'auto' ? this.auto : q), k = short / Math.min(w, h); return [Math.round((w * k) / 2) * 2, Math.round((h * k) / 2) * 2]; }
-  prefetch(p: Project, f: number, playing: boolean) { const end = projectEnd(p), list = [...Engine.needs(p, f)]; const n = playing ? 14 : 5; for (let i = 1; i <= n; i++) if (f + i < end) list.push(...Engine.needs(p, f + i)); if (!playing && f > 0) list.push(...Engine.needs(p, f - 1)); this.prov.want(list); }
+  /** Frames skipped between draws on a slow machine; loading ahead uses the same stride. */
+  private stride = 1;
+  prefetch(p: Project, f: number, playing: boolean) { const end = projectEnd(p), list = [...Engine.needs(p, f)]; const n = playing ? 14 : 5, step = playing ? this.stride : 1; for (let i = 1; i <= n; i++) if (f + i * step < end) list.push(...Engine.needs(p, f + i * step)); if (!playing && f > 0) list.push(...Engine.needs(p, f - 1)); this.prov.want(list); }
 
   async play() {
     const s = get(), end = projectEnd(s.project); if (!end || s.playing) return; const c = this.audio(); await c.resume(); const range = s.project.inOut; let at = s.playhead; if (at >= end - 1 || (range && s.loop && (at < range[0] || at >= range[1]))) at = range && s.loop ? range[0] : 0;
@@ -64,14 +66,19 @@ class Player {
   private loop = () => {
     cancelAnimationFrame(this.raf); if (!get().playing) return; const s = get(), end = projectEnd(s.project), r = s.project.inOut, stop = r && s.loop ? r[1] : end, f = Math.floor(this.now());
     if (f >= stop) { if (s.loop) { this.pause(false); set({ playhead: r ? r[0] : 0 }); void this.play(); } else { this.pause(); set({ playhead: Math.max(0, end - 1) }); } return; }
-    if (f !== s.playhead) { const skip = f - s.playhead - 1; if (skip > 0) this.drops += skip; set({ playhead: f }); } this.schedule(); this.raf = requestAnimationFrame(this.loop);
+    if (f !== s.playhead) { const skip = f - s.playhead - 1; if (skip > 0) this.drops += skip; this.stride = Math.max(1, Math.min(12, Math.round(this.stride * 0.7 + (skip + 1) * 0.3))); set({ playhead: f }); } this.schedule(); this.raf = requestAnimationFrame(this.loop);
   };
   pause(round = true) { if (!get().playing) return; set({ playing: false }); cancelAnimationFrame(this.raf); for (const n of this.nodes.values()) { try { n.stop(); } catch { /* not started yet */ } } this.nodes.clear(); this.t0 = 0; if (round) this.needDraw = true; this.tick(); }
   toggle() { if (get().playing) this.pause(); else void this.play(); }
   seek(f: number) { const p = get().project, was = get().playing; if (was) this.pause(); set({ playhead: Math.max(0, Math.min(Math.max(0, projectEnd(p)), Math.round(f))) }); if (was) void this.play(); }
+  /** Keep the last picture while the next one is still loading, so a cut never flashes black. */
+  private held = 0; private hold(p: Project, f: number) {
+    const s = get(), late = this.lastDraw >= 0 && Engine.needs(p, f).some((n) => !n.media.missing && !s.proxy[n.media.id]?.error && (n.media.kind === 'image' || s.proxy[n.media.id]?.p >= 1) && !this.prov.get(n.media, n.index)); if (!late) { this.held = 0; return false; }
+    const t = performance.now(); if (!this.held) this.held = t; if (t - this.held > 3000) return false; if (!s.playing) { this.prefetch(p, f, false); window.setTimeout(() => { this.needDraw = true; this.tick(); }, 60); } return true;
+  }
   private queued = false; tick() { if (this.queued) return; this.queued = true; requestAnimationFrame(() => { this.queued = false; this.draw(); }); }
   private draw() {
-    const e = this.eng, s = get(); if (!e || !this.needDraw || e.lost) return; this.needDraw = false; const [w, h] = this.size(); e.resize(w, h); const t = performance.now(), f = Math.min(s.playhead, Math.max(0, projectEnd(s.project) - 1));
+    const e = this.eng, s = get(); if (!e || !this.needDraw || e.lost) return; this.needDraw = false; if (this.hold(s.project, Math.min(s.playhead, Math.max(0, projectEnd(s.project) - 1)))) return; const [w, h] = this.size(); e.resize(w, h); const t = performance.now(), f = Math.min(s.playhead, Math.max(0, projectEnd(s.project) - 1));
     try { const a = e.render(s.project, f, this.prov); e.present(a); const wait = [...e.missed]; const inexact = e.inexact; if (s.compare) { const b = e.render(s.project, f, this.prov, { bypassFx: true }); e.present(b, 0, s.compareX); } if (!s.playing && (wait.length || inexact)) this.prefetch(s.project, f, false); if (wait.length || inexact) setTimeout(() => { if (!get().playing) { this.prefetch(get().project, get().playhead, false); } }, 250); } catch (x: any) { cf.log('error', `preview: ${x.stack}`); toast(`Preview problem: ${x.message}`, 'error'); }
     if (s.playing) { e.gl.flush(); const ms = performance.now() - t; this.times.push(performance.now()); while (this.times.length > 45) this.times.shift(); if (this.times.length > 20 && this.times.length % 15 === 0) { const fps = ((this.times.length - 1) * 1000) / (this.times[this.times.length - 1] - this.times[0]), want = fpsOf(s.project.settings.fps); set({ perf: { fps, ms, drop: this.drops } }); if (s.quality === 'auto' && fps < want * 0.85 && this.auto > 360) { this.auto = this.auto > 720 ? 720 : this.auto > 540 ? 540 : 360; this.times = []; } } }
     this.lastDraw = f; this.listeners.forEach((l) => l());
