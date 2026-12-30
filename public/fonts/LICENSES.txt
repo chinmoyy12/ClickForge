@@ -1,0 +1,20 @@
+Fonts bundled with ClickForge, all open licences:
+anton: OFL-1.1
+bebas-neue: OFL-1.1
+archivo-black: OFL-1.1
+poppins: OFL-1.1
+unbounded: OFL-1.1
+syne: OFL-1.1
+playfair-display: OFL-1.1
+instrument-serif: OFL-1.1
+dm-serif-display: OFL-1.1
+caveat: OFL-1.1
+permanent-marker: Apache-2.0
+monoton: OFL-1.1
+righteous: OFL-1.1
+press-start-2p: OFL-1.1
+vt323: OFL-1.1
+jetbrains-mono: OFL-1.1
+baloo-da-2: OFL-1.1
+hind: OFL-1.1
+archivo: OFL-1.1

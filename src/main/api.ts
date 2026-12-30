@@ -1,0 +1,27 @@
+/** Everything the editor window can ask the main process to do. */
+import type { Media, Preset } from '../core/types';
+import type { ExportSettings, Progress, Result } from '../render/job';
+import type { Project } from '../core/types';
+export type ProxyEvent = { id: string; done: number; total: number; ready: boolean; error?: string };
+export type ExportEvent = { id: string; name: string; state: 'waiting' | 'running' | 'done' | 'failed' | 'cancelled'; progress?: Progress; result?: Result; error?: string; out: string; thumb?: string };
+export type Lut = { id: string; name: string; size: number; data: string };
+export type Settings = { proxy: number; favourites: string[]; recent: string[]; used: Record<string, number>; recentFiles: { path: string; name: string; at: number }[]; hw: string; tips: boolean; volume: number; lastDir?: string };
+export interface Api {
+  platform: string; version: string;
+  pathOf(f: File): string;
+  settings(): Promise<Settings>; saveSettings(s: Partial<Settings>): Promise<void>;
+  pickMedia(): Promise<string[]>; importFiles(paths: string[]): Promise<{ media: Media[]; errors: string[] }>;
+  samples(): Promise<string[]>;
+  ensure(list: Media[], short: number): Promise<string[]>;
+  frames(m: Media, short: number, list: number[]): Promise<(Uint8Array | null)[]>;
+  still(m: Media): Promise<Uint8Array>; pcm(m: Media): Promise<ArrayBuffer>;
+  relink(m: Media): Promise<Media | null>;
+  scenes(m: Media): Promise<number[]>; flow(m: Media, srcIn: number, srcLen: number, factor: number, id: string): Promise<Media>;
+  presets(): Promise<{ builtin: Preset[]; user: Preset[]; problems: string[] }>; saveUserPresets(l: Preset[]): Promise<void>; exportPack(l: Preset[]): Promise<string | null>; importPack(): Promise<Preset[] | null>;
+  importLut(): Promise<Lut | null>; pickSrt(): Promise<string | null>;
+  open(path?: string): Promise<{ path: string; json: string } | null>; save(json: string, path: string | null, name: string): Promise<string | null>;
+  autosave(json: string): Promise<void>; recover(): Promise<{ json: string; at: number } | null>; clean(): Promise<void>; backups(): Promise<{ path: string; at: number }[]>;
+  pickExport(name: string, ext: string): Promise<string | null>; export(p: Project, s: ExportSettings, name: string): Promise<string>; cancelExport(id: string): Promise<void>; encoders(): Promise<string[]>;
+  reveal(path: string): void; openFile(path: string): void; cacheSize(): Promise<number>; clearCache(): Promise<void>; dirty(d: boolean): void; quit(): void; log(level: string, msg: string): void;
+  on(ch: 'proxy', f: (e: ProxyEvent) => void): () => void; on(ch: 'export', f: (e: ExportEvent) => void): () => void; on(ch: 'flow', f: (e: { id: string; p: number }) => void): () => void; on(ch: 'open-file', f: (p: string) => void): () => void; on(ch: 'close-request', f: () => void): () => void;
+}
