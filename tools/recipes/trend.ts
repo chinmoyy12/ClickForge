@@ -1,11 +1,11 @@
 /** Ranked from the sources in research/trends.md (Dec 2026). Rank is editorial: how often and how strongly the sources name the technique. */
 export const TREND: Record<string, { rank: number; note: string }> = {
-  'transition/Whip Pan Right': { rank: 1, note: 'Named in every 2026 transition guide reviewed' },
+  'transition/Whip Pan Right': { rank: 1, note: 'Called the most-used viral transition in CapCut guides' },
   'speed/Smooth Velocity': { rank: 2, note: 'Velocity edits are a headline 2026 style' },
   'video/Bass Jolt': { rank: 3, note: 'Beat-locked shake is taught as a named style in late 2026' },
   'transition/Zoom Through': { rank: 4, note: 'Zoom punches and glides lead the 2026 lists' },
   'text/Word Pop': { rank: 5, note: 'Word-by-word captions are now the default' },
-  'transition/Impact Warp': { rank: 6, note: 'Fisheye, zoom and light in 12 frames, a December 2026 tutorial hit' },
+  'transition/Impact Warp': { rank: 6, note: 'Fisheye, zoom and light in 12 frames, taught in December 2026 tutorials' },
   'video/Flash on Drop': { rank: 7, note: 'Flash and zoom punch together on the drop' },
   'video/RGB Split': { rank: 8, note: 'Popular at reduced strength, 4 to 8 frames' },
   'video/Colour on the Drop': { rank: 9, note: 'Black and white bursting into colour is a CapCut staple' },

@@ -14,6 +14,7 @@ Everything a style adds is ordinary clips and presets, so you can edit or undo a
 - Click to apply. Effects, looks, speed and audio effects go on the selected clip, or the one under the playhead. Transitions go on the nearest cut. You can also drag a card onto a clip or cut.
 - Each effect has an **Intensity** slider, a start and length, and its own controls. The arrows change the order, the eye bypasses, the bin removes.
 - A clip has one look at a time. Effects stack.
+- **New** in each section shows what the latest version added.
 - The star keeps a preset in Saved. **Save as preset** keeps your own version.
 
 ## Timeline

@@ -121,3 +121,5 @@ dialog{border:0;background:none;margin:auto;color:inherit;max-width:none;max-hei
 @media (max-width:1280px){.mid{grid-template-columns:60px 268px minmax(260px,1fr) 290px}.app.colour .mid{grid-template-columns:60px 268px 190px minmax(220px,1fr) 290px}.sv{min-width:0}.fld{grid-template-columns:80px minmax(0,1fr) 50px 14px}}
 @media (max-height:760px){.rail button{padding:4px 0 3px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.spin{border-top-color:var(--straw)}}
+
+.chips .moref{background:none;color:var(--dim);text-decoration:underline;text-underline-offset:3px}.chips .moref:hover{color:#fff}

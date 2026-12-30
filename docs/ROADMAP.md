@@ -4,7 +4,11 @@
 
 Timeline, preview, export, 544 presets, keyframes, speed curves, captions from text or SRT, beat tools, one-click styles, masks, chroma key, scopes, autosave and recovery, preset packs, `.cube` import, installer.
 
-## Version 1.1
+## Version 1.1, built
+
+328 more presets from the CapCut and After Effects research, 23 new effect and transition engines, 57 new synthesised sounds, six new audio effects, a New filter in the library.
+
+## Version 1.2
 
 - Fixes from testing on real Windows PCs with NVIDIA, AMD and Intel graphics
 - Offline automatic captions with a local speech model

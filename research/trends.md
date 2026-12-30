@@ -50,3 +50,42 @@ One idea was checked and dropped: ribbed glass is reported as a 2026 interior de
 ## Keeping the library current
 
 Presets are data in `presets/`. A new trend needs a recipe line and a rebuild, or a `.cfpack` file imported in the app, with no change to the editor. Each trending preset stores its rank and a one-line reason. There is no automatic download, so the app works offline.
+
+# Part 2: CapCut and After Effects
+
+Researched 30 December 2026 for version 1.1. Five Instagram reels supplied as references could not be opened, because Instagram blocks automated reading. Nothing below is based on them.
+
+## Sources
+
+| Source | Date | What it reports |
+|---|---|---|
+| [CapCut template pages](https://www.capcut.com/explore/capcut-popular-effects) | 2026 | Use counts by template name. Velocity, slow motion, speed ramp with shake, glow up and "breathe" edits appear repeatedly among the most used |
+| [CapsApk: CapCut transitions](https://capsapk.com/trending-capcut-transitions-2026/) | late 2026 | Whip zoom, RGB glitch, mask wipe, spin, light leak, object pass, shake, blur, infinite zoom |
+| [Promptseen: 37 CapCut effects](https://promptseen.com.in/capcut-trending-effects/) | Nov 2026 | Flash on the drop, zoom punch, neon outline, mono to colour, sparkle, clone trail, Diwali, Holi, birthday and wedding overlays |
+| [ScriptHooks weekly trends](https://scripthooks.ai/blog/weekly-trends-september-13-2026) | Sep 2026 | Beat-locked shake, glitch makeup reveal, glow-up reveal, freeze flashback, match-cut zoom |
+| [Editing Visuals tutorials](https://editingvisuals.com/blogs/tutorials) | Dec 2026 | Impact warp, shockwave, chrome warp, heavy flicker, radial CRT, low resolution, CCTV night, horizontal sparkle, motion trails |
+| [Olaf Motion: reels transitions](https://olafmotion.com/explore/reels-transitions-after-effects/) | late 2026 | Zoom, whip, glitch, shake and light leak carry most reels, 6 to 12 frames, often with a one or two frame flash |
+| [Onset Engine: phonk edits](https://onsetengine.com/guides/make-phonk-drift-edits/) | Jul 2026 | 4 to 6% zoom on kicks, thin colour split on snares, one-frame flash on drops, cold and drained grade |
+| [Digiaura: VFX for reels](https://digiaura.co.in/blog/best-vfx-effects-instagram-reels-2026/) | Nov 2026 | Text behind the subject, kinetic type, seamless transitions, speed ramps, particles, 3D products, film grades |
+| [Adobe Premiere transitions](https://helpx.adobe.com/premiere/desktop/add-video-effects/types-of-effects/transitions.html) | 2026 | Glass, liquid, grunge, kaleidoscope and light transitions as standard families |
+
+Several of these sites sell templates or publish search-driven lists, so counts and rankings are treated as hints. Where two or more independent sources name an effect, it ranks higher in the app.
+
+## What was built from it
+
+| Trend | Presets |
+|---|---|
+| Beat-locked shake | Bass Jolt, Bass Jolt Cut, Shake Smear |
+| Impact warp and distorted zooms | Impact Warp, Insane Warp, Warped Zoom, Shockwave, Chrome Warp |
+| Exposure flicker | Heavy Flicker, Emo Flicker, Flicker Cut, Flicker Burst on Beat |
+| Screens and low resolution | Radial CRT, CRT Close-Up, Low Res, Low Res Mono, CCTV Night Shot |
+| Phonk and car edits | Kick Zoom, Snare Split, Flash on Drop, Drift Smoke, Phonk Cold, 808 Bass, Phonk Master |
+| Mono to colour | Colour on the Drop, Colour Spreads Out |
+| Reveals and glow-ups | Glow Up, Glitch Reveal, Sharpen Reveal, Reveal Ramp |
+| Festivals and weddings | Diwali Sparkle, Holi Colour Burst, Marigold Shower, Wedding Petals, Fireworks, Birthday Pop |
+| Glass and liquid | Glass Panels, Ribbed Glass Pass, Crystal Ball, Liquid Chrome |
+| Paper, print and collage | Crumpled Paper, Riso Print, Paper Cut-Out, Photo Drop, Paper Strips |
+
+## Named in the research but not built
+
+Text behind a person, sticker outlines, background swaps, face zoom and AI morphs all need a model that finds the person in each frame. ClickForge does not have one yet. The outline effects follow every edge in the picture, not only the subject.

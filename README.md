@@ -1,10 +1,10 @@
 # ClickForge
 
-A video editor for Windows 10 and 11, with 544 one-click presets for reels, weddings, cafes, travel and product videos. It works offline.
+A video editor for Windows 10 and 11, with 872 one-click presets for reels, weddings, cafes, travel and product videos. It works offline.
 
 ## Install
 
-Run `ClickForge-Setup-1.0.0.exe` and choose a folder. The installer is not signed, so Windows SmartScreen may say "Windows protected your PC". Choose **More info**, then **Run anyway**, only if you built the file or got it from someone you trust.
+Run `ClickForge-Setup-1.1.0.exe` and choose a folder. The installer is not signed, so Windows SmartScreen may say "Windows protected your PC". Choose **More info**, then **Run anyway**, only if you built the file or got it from someone you trust.
 
 You need 64-bit Windows 10 or later, a graphics driver with WebGL 2, about 700 MB of disk space, and 8 GB of memory (16 GB is better for long projects). FFmpeg is included.
 
@@ -40,13 +40,13 @@ See [docs/PRESETS.md](docs/PRESETS.md). In the app you can also press **Save as 
 
 | Category | Count |
 |---|---:|
-| Video effects | 163 |
-| Transitions | 128 |
-| Colour looks | 80 |
-| Audio | 68 |
+| Video effects | 281 |
+| Transitions | 250 |
+| Colour looks | 86 |
+| Audio | 146 |
 | Text and captions | 62 |
-| Speed | 43 |
-| **Total** | **544** |
+| Speed | 47 |
+| **Total** | **872** |
 
 ## Test
 
