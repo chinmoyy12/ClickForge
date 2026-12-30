@@ -1,0 +1,2 @@
+/** Runs the preset suite in parallel shards. node tests/presets.mjs [shards] */
+import { spawn } from 'node:child_process'; const n = +(process.argv[2] ?? 2); await Promise.all(Array.from({ length: n }, (_, i) => new Promise((r) => { const c = spawn('sh', ['tests/run.sh', 'tests/presets.ts', String(i), String(n)], { stdio: ['ignore', 'pipe', 'inherit'] }); c.stdout.on('data', (d) => process.stdout.write(d)); c.on('close', r); })));

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, powerSaveBlocker, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, powerSaveBlocker, session, shell } from 'electron';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -29,8 +29,8 @@ const patch = (s: Partial<Settings>) => { settings = { ...settings, ...s }; writ
 const VIDEO = ['mp4', 'mov', 'mkv', 'webm', 'avi', 'm4v', 'mts', 'm2ts', '3gp', 'wmv'], AUDIO = ['mp3', 'wav', 'aac', 'm4a', 'flac', 'ogg', 'opus', 'wma'], IMAGE = ['jpg', 'jpeg', 'png', 'webp', 'tif', 'tiff', 'bmp'];
 
 function create() {
-  win = new BrowserWindow({ width: 1560, height: 940, minWidth: 1080, minHeight: 640, backgroundColor: '#1b1b1b', show: false, title: 'ClickForge', titleBarStyle: 'hidden', ...(process.platform !== 'darwin' ? { titleBarOverlay: { color: '#262626', symbolColor: '#d8d8d8', height: 43 } } : {}), icon: res('build', 'icon.png'), webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false, additionalArguments: [`--cf-version=${app.getVersion()}`] } });
-  win.once('ready-to-show', () => win?.show());
+  win = new BrowserWindow({ width: 1560, height: 940, minWidth: 1080, minHeight: 640, backgroundColor: '#1b1b1b', show: false, title: 'ClickForge', titleBarStyle: 'hidden', ...(process.platform !== 'darwin' ? { titleBarOverlay: { color: '#262626', symbolColor: '#d8d8d8', height: 43 } } : {}), icon: res('build', 'icon.png'), webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false, spellcheck: false, additionalArguments: [`--cf-version=${app.getVersion()}`] } });
+  win.once('ready-to-show', () => { if (!process.env.CLICKFORGE_HIDDEN) win?.show(); });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.webContents.on('render-process-gone', (_e, d) => { log('error', `editor window stopped: ${d.reason}`); if (d.reason !== 'clean-exit' && !closing) { win?.reload(); } });
   win.webContents.on('console-message', (e) => { if (e.level === 'error') log('error', `ui: ${e.message}`); });
@@ -42,7 +42,7 @@ if (!app.requestSingleInstanceLock() && !process.env.CLICKFORGE_DATA) app.quit()
 app.on('second-instance', (_e, argv) => { const f = argv.find((a) => a.endsWith('.cforge')); if (win) { if (win.isMinimized()) win.restore(); win.focus(); } if (f) sendUi('open-file', f); });
 app.on('open-file', (_e, f) => { pendingFile = f; sendUi('open-file', f); });
 app.whenReady().then(() => {
-  Menu.setApplicationMenu(null); fs.mkdirSync(data(), { recursive: true }); settings = { ...DEF, ...readJson<Partial<Settings>>(setFile(), {}) };
+  session.defaultSession.setSpellCheckerEnabled(false); session.defaultSession.setSpellCheckerLanguages([]); Menu.setApplicationMenu(null); fs.mkdirSync(data(), { recursive: true }); settings = { ...DEF, ...readJson<Partial<Settings>>(setFile(), {}) };
   cache = new MediaCache(path.join(data(), 'cache'), (e) => sendUi('proxy', e)); pendingFile = process.argv.find((a) => a.endsWith('.cforge')) ?? pendingFile; log('info', `start ${app.getVersion()} on ${process.platform} ${os.release()}`); create();
 });
 app.on('window-all-closed', () => app.quit());
@@ -101,7 +101,7 @@ async function nextJob() {
   try {
     j.block = powerSaveBlocker.start('prevent-app-suspension'); const pcm: Record<string, string> = {}, stills: Record<string, string> = {}, used = new Set(j.project.tracks.flatMap((t) => t.clips.map((c) => c.mediaId)));
     for (const m of Object.values(j.project.media)) { if (!used.has(m.id)) continue; if (!fs.existsSync(m.path)) throw new MediaError(`${m.name} is missing. Relink it, then export again.`); if (m.hasAudio) pcm[m.id] = await cache.pcm(m); if (m.kind === 'image') stills[m.id] = await cache.still(m); }
-    const w = new BrowserWindow({ show: false, width: 320, height: 240, webPreferences: { nodeIntegration: true, contextIsolation: false, sandbox: false, backgroundThrottling: false } }); j.win = w;
+    const w = new BrowserWindow({ show: false, width: 320, height: 240, webPreferences: { nodeIntegration: true, contextIsolation: false, sandbox: false, backgroundThrottling: false, spellcheck: false } }); j.win = w;
     w.webContents.on('render-process-gone', (_e, d) => finish({ state: 'failed', error: `The export window stopped unexpectedly (${d.reason}). Your project is unchanged. Try a smaller size or close other programs.` }));
     w.webContents.on('console-message', (e) => { if (e.level === 'error') log('error', `render: ${e.message}`); });
     const job: Job = { id: j.id, project: j.project, settings: j.settings, stills, pcm, tmp: app.getPath('temp') };

@@ -4,7 +4,7 @@ app.commandLine.appendSwitch('no-sandbox'); app.commandLine.appendSwitch('enable
 const i = process.argv.findIndex((a) => a.endsWith('electron-run.cjs'));
 const [script, ...args] = process.argv.slice(i + 1);
 app.whenReady().then(async () => {
-  const w = new BrowserWindow({ show: false, width: 800, height: 600, webPreferences: { nodeIntegration: true, contextIsolation: false, backgroundThrottling: false, webSecurity: false } });
+  const w = new BrowserWindow({ show: false, width: 800, height: 600, webPreferences: { nodeIntegration: true, contextIsolation: false, backgroundThrottling: false, spellcheck: false, webSecurity: false } });
   w.webContents.on('console-message', (e) => { const m = e.message ?? ''; if (!/Security Warning|Electron Security/.test(m)) console.log((e.level === 'error' ? 'CONSOLE-ERROR ' : '') + m); });
   w.webContents.on('render-process-gone', (_e, d) => { console.error('RENDERER GONE', d.reason); app.exit(3); });
   ipcMain.handle('exit', (_e, c) => app.exit(c)); ipcMain.handle('args', () => args);

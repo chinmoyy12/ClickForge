@@ -1,0 +1,59 @@
+# Architecture
+
+## Decisions
+
+| Choice | Why |
+|---|---|
+| Electron, React, TypeScript | Asked for in the brief; the same code can later ship for macOS and Linux |
+| One WebGL2 engine for preview, thumbnails and export | An effect cannot look different in the file, because there is only one implementation |
+| Seekable JPEG proxies for preview | Any frame can be read on its own, so reverse, ramps, echoes and scrubbing are exact and cheap. Frame *n* in preview is frame *n* in export |
+| Original files, decoded by ffmpeg, for export | Full quality, wide format support |
+| Audio processed offline in plain TypeScript | Preview plays the same samples the export writes. Allows reverse, noise profiling and pitch-true ramps |
+| Integer time | Timeline positions are whole frames. Source positions are whole ticks at 705,600,000 per second, which divides evenly by common frame rates and by 44.1 and 48 kHz |
+| Immutable project, validated edits | Every edit returns a new project; if validation fails the old one stays. Undo is a list of earlier versions |
+
+## Modules
+
+```
+src/core     data model, timeline edits, keyframes, speed curves, presets, one-click edits (no UI, no I/O)
+src/gl       shaders, transitions, text renderer, Engine
+src/audio    DSP nodes, synthesised sound effects, mixer, beat and silence analysis
+src/main     Electron main process: files, dialogs, ffmpeg, media cache, export queue, autosave
+src/render   export job, run in a separate hidden window
+src/ui       editor interface
+presets      the library, as JSON
+tools        builders for presets, thumbnails, samples, fonts and the installer
+tests        unit, preset, export and UI tests
+```
+
+`core` imports nothing from `ui` or `main`. `ui` reaches the system only through the typed bridge in `src/main/api.ts`.
+
+## A frame, step by step
+
+1. `Engine.needs()` lists the source frames this output frame uses, including echo history and blended neighbours.
+2. A frame provider supplies them: proxies in the editor, ffmpeg in export.
+3. Each clip is placed on a frame-sized layer, then runs through its effects in order.
+4. Transitions combine two layers. Adjustment layers run on the picture so far. Masks, mattes, opacity and blend modes apply as layers are stacked.
+5. The result goes to the screen, or is read back and piped to the encoder.
+
+Sizes in shaders use a unit of one pixel on a 1080-wide frame, so a preset looks the same at any resolution.
+
+## Speed curves
+
+A curve gives speed over output time. Its running integral, scaled to the source range, is the time map. Constant speed, ramps, reverse, freezes and forward-and-back all follow from that one rule.
+
+## Sound
+
+Each clip is decoded, time-mapped and processed once, then cached. The mix is computed on a fixed one-second grid with a look-ahead limiter at -1 dBFS. Playback and export request the same grid blocks.
+
+## Presets
+
+`applyPreset()` finds the target, checks compatibility, fits timing to the clip, and returns a new project with a message, or throws an explanation. The preset file format is in [PRESETS.md](PRESETS.md).
+
+## Export safety
+
+Media, disk space and folder are checked first. The file is written under a temporary name, then read back: size, frame count, length, sound and a full decode. Only then does it replace the target. Failure or cancel removes the temporary file.
+
+## Project files
+
+`.cforge` is JSON with a `schema` number. `src/core/project.ts` upgrades older files step by step and refuses newer or inconsistent ones with a clear message. Saves go to a temporary file first, and the previous save is kept as `.bak`.

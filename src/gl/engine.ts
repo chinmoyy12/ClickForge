@@ -231,7 +231,7 @@ export class Engine {
   }
 
   /** Clip picture placed on a frame-sized layer, before effects. */
-  private place(p: Project, c: Clip, frame: number, sec: number, prov: FrameProvider): Fbo {
+  private place(p: Project, c: Clip, frame: number, sec: number, prov: FrameProvider, one = false): Fbo {
     const gl = this.gl, dst = this.take(), local = frame - c.start, fps = fpsOf(p.settings.fps), W = this.W, H = this.H;
     if (c.kind === 'color') { const [r, g, b] = hex(c.color ?? '#000000'); this.clear(dst, [r, g, b, 1]); return dst; }
     if (c.kind === 'text') {
@@ -245,7 +245,8 @@ export class Engine {
     this.clear(dst);
     const m = c.speed.retime === 'flow' && c.flowMediaId && p.media[c.flowMediaId] ? p.media[c.flowMediaId] : c.mediaId ? p.media[c.mediaId] : null;
     if (!m) return dst;
-    const list = m.kind === 'image' ? [{ index: 0, w: 1 }] : sourceFrames(c, m, sec, p);
+    let list = m.kind === 'image' ? [{ index: 0, w: 1 }] : sourceFrames(c, m, sec, p);
+    if (one) list = [{ index: list[0].index, w: 1 }]; // echoes use one source frame each, as needs() reports
     const got: { s: Src; w: number }[] = [];
     for (const { index, w } of list) { const r = prov.get(m, index); if (!r) { this.missed.push({ media: m, index }); continue; } if (!r.exact) this.inexact++; got.push({ s: r.src, w }); }
     if (!got.length) return dst;
@@ -304,7 +305,7 @@ export class Engine {
   private chain(p: Project, c: Clip, src: Tex, frame: number, sec: number, prov: FrameProvider, opts: RenderOpts): Tex {
     if (opts.bypassFx) return src;
     const local = frame - c.start; let cur = src;
-    const hist = (d: number, n: number) => Array.from({ length: n }, (_, i) => (c.kind === 'adjust' || c.kind === 'image' ? src : this.place(p, c, frame, Math.max(0, sec - d * (i + 1)), prov)));
+    const hist = (d: number, n: number) => Array.from({ length: n }, (_, i) => (c.kind === 'adjust' || c.kind === 'image' ? src : this.place(p, c, frame, Math.max(0, sec - d * (i + 1)), prov, true)));
     for (const f of c.fx) if (active(f, local)) { const k = val(f.mix, local); for (const o of f.ops) cur = this.op(p, o, cur, k, local, frame, c, f, hist); }
     return cur;
   }

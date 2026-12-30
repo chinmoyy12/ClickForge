@@ -59,6 +59,10 @@
   "test:media": "node tools/testmedia.mjs",
   "test:presets": "node tests/presets.mjs",
   "test:ui": "node tests/ui.mjs",
-  "dist:win": "node tools/dist.mjs"
+  "dist:win": "node tools/dist.mjs",
+  "icon": "electron tools/icon.mjs",
+  "vendor": "node tools/vendor.mjs",
+  "test:exports": "sh tests/run.sh tests/exports.ts",
+  "report": "node tools/report.mjs"
  }
 }
