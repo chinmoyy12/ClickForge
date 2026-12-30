@@ -97,3 +97,6 @@ export type Preset = {
   audio?: { chain?: { node: string; p: Record<string, number> }[]; sfx?: { type: string; p: Record<string, number> }; fade?: { in?: number; out?: number }; duck?: number; gain?: [number, number, Ease?][] };
   custom?: boolean; pack?: string;
 };
+
+/** Rows in the preset thumbnail sheet, 32 to a row. */
+export const THUMB_ROWS = 29;

@@ -2,7 +2,7 @@
 import { Engine, loadFonts } from '../src/gl/engine'; import { SceneProvider, sceneProject } from './prov'; import { applyPreset } from '../src/core/presets'; import type { Preset } from '../src/core/types';
 const { ipcRenderer } = require('electron'); const fs = require('fs'); const [cat, fam, times, size] = (window as any).ARGS as string[];
 (async () => { try {
-  const L: Preset[] = JSON.parse(fs.readFileSync(`presets/${cat}.json`, 'utf8')).presets.filter((p: Preset) => fam === '*' || p.fam.toLowerCase().includes(fam.toLowerCase()) || p.name.toLowerCase().includes(fam.toLowerCase()));
+  const L: Preset[] = JSON.parse(fs.readFileSync(`presets/${cat}.json`, 'utf8')).presets.filter((p: Preset) => fam === '*' || p.fam.toLowerCase().includes(fam.toLowerCase()) || new RegExp(fam, 'i').test(p.name));
   for (const f of fs.readdirSync('presets')) void f;
   const link = document.createElement('style'); link.textContent = fs.readFileSync('dist/fonts.css', 'utf8'); document.head.append(link); await loadFonts(null);
   const W = +(size ?? 180), H = Math.round(W * 16 / 9), ts = (times ?? '0.5').split(',').map(Number), prov = new SceneProvider(W, H), e = new Engine(document.createElement('canvas'), { preserve: true }); e.resize(W, H);

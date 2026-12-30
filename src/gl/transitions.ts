@@ -1,5 +1,6 @@
 /** Transition cores. A = outgoing, B = incoming. p = eased progress, p0..p1 = progress across the shutter, for true motion blur. */
 import { col, en, f, type FxDef } from './glsl';
+import { TR2 } from './transitions2';
 
 export const TR_COMMON = `uniform sampler2D uA; uniform sampler2D uB; uniform float p; uniform float p0; uniform float p1; uniform float uInt;
 vec4 A(vec2 u){ return texture(uA,mir(u)); } vec4 B(vec2 u){ return texture(uB,mir(u)); }
@@ -82,4 +83,4 @@ const D: FxDef[] = [
     glsl: `vec4 st(vec2 uv,float q){ if(p_mode>1.5&&p_mode<2.5){ float k=q<.5?q*2.:q*2.-1.; float y=q<.5?-pow(k,2.)*1.15:pow(1.-k,2.)*1.15; vec2 u=uv-vec2(y,0.); vec4 c=q<.5?texture(uA,u):texture(uB,u); float in_=step(0.,u.x)*step(u.x,1.); return mix(vec4(.02,.018,.015,1.),c,in_); } float n=floor(p_frames+.5); float H=1.+p_gap; float y=uv.y+(p_mode>2.5?-1.:1.)*q*n*H; float i=floor(y/H),w=y-i*H; bool last=abs(i)>=n-.01; vec4 c=w<=1.?(last?texture(uB,vec2(uv.x,w)):(mod(abs(i),2.)<.5||n<1.5?texture(uA,vec2(uv.x,w)):texture(uB,vec2(uv.x,w)))):vec4(.02,.016,.012,1.); if(p_holes>.01){ float h=hump(q); float ex=min(uv.x,1.-uv.x)*uAsp.x; float bw=.085*smoothstep(0.,.25,h)*p_holes; if(ex<bw){ vec2 g=vec2(ex/bw-.5,fract(y*9.)-.5); float hole=step(abs(g.x),.24)*step(abs(g.y),.27); c=vec4(mix(vec3(.03,.022,.016),vec3(.96,.92,.84),hole),1.); } } return c; }
     vec4 tr(vec2 uv){ vec4 s=vec4(0.); float j=h21(uv*uRes); if(p_mode>.5&&p_mode<1.5){ float k=floor(p*9.); float y=(h11(k+uSeed)-.5)*.35*hump(p)*uInt+(p>.4&&p<.6?.5:0.); vec2 u=vec2(uv.x,fract(uv.y+y)); float g=smoothstep(.012,.0,abs(uv.y+y-floor(uv.y+y+.5))); vec4 c=p<.5?A(u):B(u); return vec4(mix(c.rgb*(1.+(h11(k+3.)-.4)*.7*hump(p)),vec3(.02),g*step(.02,abs(y))),1.); } for(int i=0;i<18;i++) s+=st(uv,clamp(mix(mix(p,p0,p_blur),mix(p,p1,p_blur),(float(i)+j)/18.),0.,1.)); return s/18.; }` },
 ];
-export const TR: Record<string, FxDef> = Object.fromEntries(D.map((d) => [d.id, d]));
+export const TR: Record<string, FxDef> = Object.fromEntries([...D, ...TR2].map((d) => [d.id, d]));

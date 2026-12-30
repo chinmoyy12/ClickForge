@@ -1,17 +1,18 @@
 /** Sound effects made from scratch: noise, oscillators, filters and envelopes. No samples, so nothing to license. */
 import { biquad, filt, limit, NODES, rng, silent, SR, type Stereo } from './dsp';
-type P = { dur: number; pitch: number; bright: number; tail: number };
+import { SFX2 } from './sfx2';
+export type P = { dur: number; pitch: number; bright: number; tail: number };
 export const SFX_PARAMS: Record<keyof P, [string, number, number, number]> = { dur: ['Length s', 0.05, 6, 0.8], pitch: ['Pitch', 0.25, 4, 1], bright: ['Brightness', 0, 1, 0.5], tail: ['Room', 0, 1, 0.2] };
 /** State-variable filter with a moving cutoff. */
-function svf(x: Float32Array, f: (k: number) => number, q: number, mode: 0 | 1 | 2): Float32Array { const y = new Float32Array(x.length); let l = 0, b = 0; for (let i = 0; i < x.length; i++) { const g = 2 * Math.sin((Math.PI * Math.min(7500, f(i / x.length))) / SR) * 0.5; let h = 0; for (let k = 0; k < 2; k++) { h = x[i] - l - b / q; b += g * h; l += g * b; } y[i] = mode === 0 ? l : mode === 1 ? b : h; } return y; }
-const osc = (n: number, f: (k: number) => number, w: (p: number) => number = Math.sin) => { const y = new Float32Array(n); let p = 0; for (let i = 0; i < n; i++) { y[i] = w(p); p += (2 * Math.PI * f(i / n)) / SR; } return y; };
-const saw = (p: number) => ((p / Math.PI) % 2) - 1;
-type G = (n: number, p: P, r: () => number) => Stereo;
-const noise = (n: number, r: () => number) => { const y = new Float32Array(n); for (let i = 0; i < n; i++) y[i] = r() * 2 - 1; return y; };
-const env = (x: Float32Array, e: (k: number, t: number) => number) => x.map((v, i) => v * e(i / x.length, i / SR));
-const sum = (...a: Float32Array[]) => { const y = new Float32Array(Math.max(...a.map((x) => x.length))); for (const x of a) for (let i = 0; i < x.length; i++) y[i] += x[i]; return y; };
-const pan = (x: Float32Array, p: (k: number) => number): Stereo => { const o = silent(x.length); for (let i = 0; i < x.length; i++) { const a = ((p(i / x.length) + 1) * Math.PI) / 4; o[0][i] = x[i] * Math.cos(a) * 1.3; o[1][i] = x[i] * Math.sin(a) * 1.3; } return o; };
-const bell = (k: number, c: number, s: number) => Math.exp(-(((k - c) / s) ** 2));
+export function svf(x: Float32Array, f: (k: number) => number, q: number, mode: 0 | 1 | 2): Float32Array { const y = new Float32Array(x.length); let l = 0, b = 0; for (let i = 0; i < x.length; i++) { const g = 2 * Math.sin((Math.PI * Math.min(7500, f(i / x.length))) / SR) * 0.5; let h = 0; for (let k = 0; k < 2; k++) { h = x[i] - l - b / q; b += g * h; l += g * b; } y[i] = mode === 0 ? l : mode === 1 ? b : h; } return y; }
+export const osc = (n: number, f: (k: number) => number, w: (p: number) => number = Math.sin) => { const y = new Float32Array(n); let p = 0; for (let i = 0; i < n; i++) { y[i] = w(p); p += (2 * Math.PI * f(i / n)) / SR; } return y; };
+export const saw = (p: number) => ((p / Math.PI) % 2) - 1;
+export type G = (n: number, p: P, r: () => number) => Stereo;
+export const noise = (n: number, r: () => number) => { const y = new Float32Array(n); for (let i = 0; i < n; i++) y[i] = r() * 2 - 1; return y; };
+export const env = (x: Float32Array, e: (k: number, t: number) => number) => x.map((v, i) => v * e(i / x.length, i / SR));
+export const sum = (...a: Float32Array[]) => { const y = new Float32Array(Math.max(...a.map((x) => x.length))); for (const x of a) for (let i = 0; i < x.length; i++) y[i] += x[i]; return y; };
+export const pan = (x: Float32Array, p: (k: number) => number): Stereo => { const o = silent(x.length); for (let i = 0; i < x.length; i++) { const a = ((p(i / x.length) + 1) * Math.PI) / 4; o[0][i] = x[i] * Math.cos(a) * 1.3; o[1][i] = x[i] * Math.sin(a) * 1.3; } return o; };
+export const bell = (k: number, c: number, s: number) => Math.exp(-(((k - c) / s) ** 2));
 export const SFX: Record<string, G> = {
   whoosh: (n, p, r) => pan(env(svf(noise(n, r), (k) => (260 + 3200 * p.bright * 1.6 * bell(k, 0.55, 0.26)) * p.pitch, 1.5, 1), (k) => bell(k, 0.55, 0.22) * 1.5), (k) => k * 1.6 - 0.8),
   swoosh: (n, p, r) => pan(sum(env(svf(noise(n, r), (k) => (1200 + 5200 * p.bright * k) * p.pitch, 2.2, 1), (k) => Math.sin(Math.PI * Math.min(1, k * 1.05)) ** 2 * (1 - k * 0.3) * 1.3), env(osc(n, (k) => (700 - 380 * k) * p.pitch), (k) => bell(k, 0.4, 0.2) * 0.06)), (k) => 0.7 - k * 1.4),
@@ -31,9 +32,10 @@ export const SFX: Record<string, G> = {
   rewind: (n, p, r) => pan(sum(env(osc(n, (k) => (500 + 1700 * k + 380 * Math.sin(k * 150)) * p.pitch, saw), (k) => Math.sin(Math.PI * k) * 0.16), env(svf(noise(n, r), (k) => 1000 + 4500 * k, 2, 1), (k) => Math.sin(Math.PI * k) * (0.6 + 0.4 * Math.sin(k * 260)) * 0.7)), (k) => Math.sin(k * 30) * 0.4),
 };
 export function synth(type: string, p: Record<string, number>, seed: number, samples: number): Stereo {
-  const g = SFX[type]; if (!g) throw new Error(`Unknown sound "${type}"`);
+  const g = SFX[type] ?? SFX2[type]; if (!g) throw new Error(`Unknown sound "${type}"`);
   const q = Object.fromEntries(Object.entries(SFX_PARAMS).map(([k, d]) => [k, p[k] ?? d[3]])) as P, n = Math.max(64, Math.min(samples, Math.round(q.dur * SR)));
   const dry = g(n, q, rng(seed + 1)), o = silent(samples);
+  if (SFX2[type]) { let m = 0; for (const c of dry) for (const v of c) if (Math.abs(v) > m) m = Math.abs(v); if (m > 0.01) { const k = 0.8 / m; for (const c of dry) for (let i = 0; i < c.length; i++) c[i] *= k; } }
   o[0].set(dry[0].subarray(0, samples)); o[1].set(dry[1].subarray(0, samples));
   const f = Math.min(200, n >> 2); for (let i = 0; i < f; i++) for (let c = 0; c < 2; c++) o[c][n - 1 - i] *= i / f;
   return limit(q.tail > 0.01 ? NODES.reverb.run(o, { size: 0.6, decay: 0.6 + q.tail * 2.4, damp: 0.4, pre: 0.01, mix: q.tail * 0.45, width: 1.2 }) : o, -1.5);

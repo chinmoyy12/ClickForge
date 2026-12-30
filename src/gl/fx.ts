@@ -1,5 +1,6 @@
 /** Core video effects. Each is one original shader; presets are tuned settings and stacks of these. */
 import { col, en, f, type FxDef } from './glsl';
+import { FX2 } from './fx2';
 
 const D: FxDef[] = [
   // ---------- camera and motion
@@ -48,7 +49,7 @@ const D: FxDef[] = [
   { id: 'pixelate', name: 'Pixelate', ps: [f('size', 'Cell size', 2, 160, 24, 2), en('shape', 'Shape', ['Square', 'Round LED', 'Hexagon', 'Diamond']), f('gap', 'Gap', 0, 0.5, 0, 0), f('beat', 'Beat', 0, 1, 0)],
     glsl: `vec4 fx(vec2 uv){ float s=max(2.,p_size*mix(1.,uBeat,p_beat))*uPt; vec2 p=uv*uRes; if(p_shape>1.5&&p_shape<2.5){ vec2 r=vec2(1.,1.7320508)*s,h=r*.5; vec2 a=mod(p,r)-h,b=mod(p-h,r)-h; vec2 g=dot(a,a)<dot(b,b)?a:b; vec2 c=p-g; float e=max(abs(g.x),dot(abs(g),vec2(.5,.8660254)))/s*2.; return T(clamp(c/uRes,0.,1.))*smoothstep(1.02,.98,e+p_gap); } if(p_shape>2.5){ vec2 q=vec2(p.x+p.y,p.y-p.x)/s; vec2 c=(floor(q)+.5)*s; vec2 g=fract(q)-.5; float e=max(abs(g.x),abs(g.y))*2.; return T(clamp(vec2(c.x-c.y,c.x+c.y)*.5/uRes,0.,1.))*smoothstep(1.02,.98,e+p_gap); } vec2 g=(fract(p/s)-.5)*2.; vec4 c=T(clamp((floor(p/s)+.5)*s/uRes,0.,1.)); if(p_shape>.5){ float d=length(g); return vec4(c.rgb*(smoothstep(.95-p_gap,.72-p_gap,d)*1.25+.05),c.a); } return c*step(max(abs(g.x),abs(g.y)),1.-p_gap+.001); }` },
   { id: 'dither', name: '1-bit dither', color: true, ps: [f('amount', 'Amount', 0, 1, 1, 0), f('size', 'Dot size', 1, 16, 4), f('levels', 'Levels', 2, 8, 2), col('dark', 'Dark', '#1a1423'), col('light', 'Light', '#f4e9cd'), f('keep', 'Keep colour', 0, 1, 0)],
-    glsl: `float by(vec2 a){ a=floor(a); return fract(a.x/2.+a.y*a.y*.75); } vec3 grade(vec3 c,vec2 uv){ vec2 g=uv*uRes/(p_size*uPt); float d=by(g*.25)*.0625+by(g*.5)*.25+by(g); vec3 s=texture(uTex,(floor(g)+.5)*p_size*uPt/uRes).rgb; float n=p_levels-1.; vec3 q=floor(s*n+d)/n; float l=floor(lum(s)*n+d)/n; return mix(c,mix(mix(p_dark,p_light,clamp(l,0.,1.)),clamp(q,0.,1.),p_keep),p_amount); }` },
+    glsl: `float by(vec2 a){ a=floor(a); return fract(a.x/2.+a.y*a.y*.75); } vec3 grade(vec3 c,vec2 uv){ vec2 g=uv*uRes/max(1.,p_size*uPt); float d=by(g*.25)*.0625+by(g*.5)*.25+by(g); vec3 s=texture(uTex,(floor(g)+.5)*max(1.,p_size*uPt)/uRes).rgb; float n=p_levels-1.; vec3 q=floor(s*n+d)/n; float l=floor(lum(s)*n+d)/n; return mix(c,mix(mix(p_dark,p_light,clamp(l,0.,1.)),clamp(q,0.,1.),p_keep),p_amount); }` },
   { id: 'ascii', name: 'Character grid', ps: [f('size', 'Cell size', 8, 60, 20), f('amount', 'Amount', 0, 1, 1, 0), f('keep', 'Keep colour', 0, 1, 1), col('ink', 'Ink', '#7dffa8'), f('bg', 'Background', 0, 1, 0.12)],
     glsl: `float ch(int n,vec2 p){ p=floor(p*vec2(-4.,4.)+2.5); if(p.x<0.||p.x>4.||p.y<0.||p.y>4.) return 0.; int i=int(p.x)+int(p.y)*5; return float((n>>i)&1); } vec4 fx(vec2 uv){ vec4 b=T(uv); vec2 s=vec2(p_size)*uPt; vec2 p=uv*uRes; vec3 c=T((floor(p/s)+.5)*s/uRes).rgb; float g=lum(c); int n=4096; if(g>.15)n=65600; if(g>.25)n=332772; if(g>.36)n=15255086; if(g>.47)n=23385164; if(g>.6)n=15252014; if(g>.72)n=13199452; if(g>.84)n=11512810; float k=ch(n,mod(p/(s*.5),2.)-1.); vec3 ink=mix(p_ink*(.35+g),c*1.35,p_keep); return vec4(mix(b.rgb,mix(c*p_bg,ink,k)*b.a,p_amount),b.a); }` },
   // ---------- film
@@ -201,4 +202,4 @@ D.push({
 });
 D.push({ id: 'lut', name: 'LUT', color: true, lut: true, ps: [{ k: 'lut', l: 'LUT', t: 'e', min: 0, max: 0, d: '' }, f('amount', 'Intensity', 0, 1, 1, 0)], glsl: `vec3 grade(vec3 c,vec2 uv){ float n=float(textureSize(uLut,0).x); vec3 k=clamp(c,0.,1.); vec3 r=texture(uLut,k*(n-1.)/n+.5/n).rgb; return mix(c,r,p_amount); }` });
 
-export const FX: Record<string, FxDef> = Object.fromEntries(D.map((d) => [d.id, d]));
+export const FX: Record<string, FxDef> = Object.fromEntries([...D, ...FX2].map((d) => [d.id, d]));
