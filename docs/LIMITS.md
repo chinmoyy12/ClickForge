@@ -1,6 +1,6 @@
 # Known limits
 
-- **Not yet run on a physical Windows PC.** The installer and the installed app were tested with Wine on Linux and a software renderer. The editor window itself was kept hidden there, because Wine cannot show Electron 45 windows. Real graphics cards, displays, sound devices and hardware encoders still need testing.
+- **Not yet run on a PC with a graphics card.** The installer and the installed app are tested on a GitHub Windows machine that draws in software. Real graphics cards, displays, sound devices and hardware encoders still need testing.
 - **Preview speed on a graphics card is unmeasured.** The brief's target is 1080p at 30 fps with three effects. Only software rendering was available. Lower the preview quality if playback drops frames.
 - **No speech recognition.** Captions come from a pasted script or an SRT or VTT file. `captionProviders` in `src/core/smart.ts` is the place to add a transcription service.
 - **Tracking** follows a point or a patch of picture. It loses things that turn away, get covered or blur heavily, and it does not track a surface in perspective.
