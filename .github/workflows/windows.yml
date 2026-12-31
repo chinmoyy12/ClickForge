@@ -38,6 +38,8 @@ jobs:
           node tests/windows.mjs D:\cfw D:\cfw
           Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
           $r = Get-Content test-output/windows.json -Raw | ConvertFrom-Json
+          "### Installed app on Windows`n`n| Test | Result | Note |`n|---|---|---|" | Out-File $env:GITHUB_STEP_SUMMARY -Append
+          foreach ($t in $r) { $k = if ($t.ok) { 'PASS' } else { 'FAIL' }; "| $($t.name) | $k | $($t.note) |" | Out-File $env:GITHUB_STEP_SUMMARY -Append; Write-Output "::notice title=$k $($t.name)::$($t.note) " }
           if ($r | Where-Object { -not $_.ok }) { throw 'A Windows test failed' }
       - name: Uninstall leaves nothing behind
         run: |
@@ -54,7 +56,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          $files = (Get-ChildItem release/ClickForge-Setup-*.exe).FullName, 'release/SHA256SUMS.txt'
+          $files = (Get-ChildItem release/ClickForge-Setup-*.exe).FullName, 'release/SHA256SUMS.txt', 'test-output/windows.png', 'test-output/windows.json'
           gh release view $env:GITHUB_REF_NAME 2>$null
           if ($LASTEXITCODE -eq 0) { gh release upload $env:GITHUB_REF_NAME @files --clobber } else { gh release create $env:GITHUB_REF_NAME @files --title "ClickForge $($env:GITHUB_REF_NAME.TrimStart('v'))" --notes-file docs/RELEASE_NOTES.md }
           exit $LASTEXITCODE
