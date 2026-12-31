@@ -676,7 +676,7 @@ The target of 1080p at 30 fps is **not confirmed**. It needs a run on a PC with 
 | repair.shadow | PASS | 20.54 |
 | repair.bright | PASS | 19.45 |
 
-The number is how much the picture changed, 0 to 255. Tools that need clicks in the monitor are covered under the editor window.
+The number is how much the picture changed, 0 to 255. Tools that need clicks in the monitor are only tested where the editor window section names them.
 
 ## Every preset
 

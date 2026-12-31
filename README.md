@@ -126,7 +126,7 @@ The suites start through `sh` and `xvfb-run`, so they need Linux or WSL. The app
 
 ## Tested, and not tested yet
 
-1,470 checks ran on 1.2.0 and 1,470 passed: every preset, every tool, tracking, cut-outs, exports and the real editor window. The [test report](test-report.md) lists each one. The installer is also built, installed and driven on a Windows machine by [GitHub Actions](https://github.com/chinmoyy12/ClickForge/actions/workflows/windows.yml).
+1,470 checks ran on 1.2.0 and 1,470 passed: every preset, 397 of the 413 tools one by one, tracking, cut-outs, exports and the real editor window. The other 16 tools need clicks on the picture; the window tests cover the main ones. The [test report](test-report.md) lists each one. The installer is also built, installed and driven on a Windows machine by [GitHub Actions](https://github.com/chinmoyy12/ClickForge/actions/workflows/windows.yml).
 
 **Not tested yet:** a physical PC with a graphics card. Preview speed and the NVIDIA, AMD and Intel encoders are unconfirmed.
 
