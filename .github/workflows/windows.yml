@@ -1,0 +1,60 @@
+# Builds the installer on Windows, installs it, drives the installed app, and publishes it when the tag starts with v.
+name: Windows installer
+on:
+  push: { tags: ['v*'] }
+  workflow_dispatch:
+permissions: { contents: write }
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults: { run: { shell: pwsh } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run vendor
+      - run: npm run dist:win
+      - name: Checksum
+        run: |
+          $f = Get-ChildItem release/ClickForge-Setup-*.exe
+          "$((Get-FileHash $f -Algorithm SHA256).Hash.ToLower())  $($f.Name)" | Out-File release/SHA256SUMS.txt -Encoding ascii
+          Get-Content release/SHA256SUMS.txt
+      - name: Install to a folder of our choice
+        run: |
+          $f = Get-ChildItem release/ClickForge-Setup-*.exe
+          Start-Process $f -ArgumentList '/S','/D=D:\CLICKFORGE' -Wait
+          Get-ChildItem D:\CLICKFORGE | Select-Object Name, Length
+          if (!(Test-Path D:\CLICKFORGE\ClickForge.exe)) { throw 'ClickForge.exe was not installed' }
+      - name: Drive the installed app
+        env: { CLICKFORGE_SOFT_GL: '1', CLICKFORGE_DATA: 'D:\cf-data' }
+        run: |
+          $env:CLICKFORGE_FFPROBE = "$pwd\vendor\win32\ffprobe.exe"
+          New-Item -ItemType Directory -Force test-output | Out-Null
+          $p = Start-Process D:\CLICKFORGE\ClickForge.exe -ArgumentList '--remote-debugging-port=9333' -PassThru
+          for ($i = 0; $i -lt 60; $i++) { try { Invoke-RestMethod http://127.0.0.1:9333/json/version | Out-Null; break } catch { Start-Sleep 2 } }
+          Start-Sleep 5
+          node tests/windows.mjs D:\cfw D:\cfw
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          $r = Get-Content test-output/windows.json -Raw | ConvertFrom-Json
+          if ($r | Where-Object { -not $_.ok }) { throw 'A Windows test failed' }
+      - name: Uninstall leaves nothing behind
+        run: |
+          Start-Sleep 3
+          $u = Get-ChildItem D:\CLICKFORGE\Uninstall*.exe
+          Start-Process $u -ArgumentList '/S' -Wait; Start-Sleep 15
+          if (Test-Path D:\CLICKFORGE\ClickForge.exe) { throw 'The app is still there' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: windows-test, path: test-output/ }
+      - uses: actions/upload-artifact@v4
+        with: { name: installer, path: 'release/ClickForge-Setup-*.exe' }
+      - name: Publish
+        if: startsWith(github.ref, 'refs/tags/v')
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          $files = (Get-ChildItem release/ClickForge-Setup-*.exe).FullName, 'release/SHA256SUMS.txt'
+          gh release view $env:GITHUB_REF_NAME 2>$null
+          if ($LASTEXITCODE -eq 0) { gh release upload $env:GITHUB_REF_NAME @files --clobber } else { gh release create $env:GITHUB_REF_NAME @files --title "ClickForge $($env:GITHUB_REF_NAME.TrimStart('v'))" --notes-file docs/RELEASE_NOTES.md }
+          exit $LASTEXITCODE

@@ -19,9 +19,10 @@ src/core     data model, timeline edits, keyframes, speed curves, presets, one-c
 src/gl       shaders, transitions, text renderer, Engine
 src/audio    DSP nodes, synthesised sound effects, mixer, beat and silence analysis
 src/main     Electron main process: files, dialogs, ffmpeg, media cache, export queue, autosave
-src/render   export job, run in a separate hidden window
+src/render   export job, and tracking and person cut-out, each in a separate hidden window
 src/ui       editor interface
 presets      the library, as JSON
+site         the web demo: the same engine and presets in a browser page
 tools        builders for presets, thumbnails, samples, fonts and the installer
 tests        unit, preset, export and UI tests
 ```
@@ -37,6 +38,14 @@ tests        unit, preset, export and UI tests
 5. The result goes to the screen, or is read back and piped to the encoder.
 
 Sizes in shaders use a unit of one pixel on a 1080-wide frame, so a preset looks the same at any resolution.
+
+## Layers in space
+
+Every value on a clip is a number or a list of keys, plus optional modifiers. `val()` evaluates it at a time. Position, scale, rotation, 3D angle, parent and camera combine into one 3x3 matrix per layer in `src/core/matrix.ts`; the engine and the handles on the picture both use it, so they cannot disagree. Motion blur averages nine samples of that matrix.
+
+## Tools
+
+`src/core/tools.ts` lists every tool. Most are a function from project to project, so they can be tested without a window and undo as one step. A few open a mode on the picture instead, such as the pen.
 
 ## Speed curves
 

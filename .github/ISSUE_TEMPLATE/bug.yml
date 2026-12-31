@@ -1,0 +1,8 @@
+name: Something is broken
+description: A crash, a wrong picture, a failed export
+labels: [bug]
+body:
+  - { type: textarea, id: what, attributes: { label: What happened, description: What you did, what you expected, and what you got. }, validations: { required: true } }
+  - { type: input, id: version, attributes: { label: ClickForge version, placeholder: 1.2.0 }, validations: { required: true } }
+  - { type: input, id: pc, attributes: { label: Windows version and graphics card, placeholder: Windows 11, RTX 3050 } }
+  - { type: textarea, id: log, attributes: { label: Log, description: 'clickforge.log, in %APPDATA%\ClickForge. Remove file names you do not want to share.', render: text } }

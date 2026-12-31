@@ -4,6 +4,7 @@
 |---|---|---|
 | FFmpeg 8.1, shared GPL build by BtbN | Decoding and encoding, run as a separate program from `resources/bin` | GPL v3 (includes x264 and x265). Text in `resources/bin/LICENSE.txt` |
 | Electron 45, with Chromium and Node.js | Application shell | MIT and others, listed in `LICENSES.chromium.html` beside the app |
+| MediaPipe Selfie Segmentation 0.1 (`@mediapipe/selfie_segmentation`), by Google | Finds the person for cut-outs, on your computer | Apache 2.0, <https://www.apache.org/licenses/LICENSE-2.0> |
 | React, React DOM, Zustand | Interface | MIT |
 | Fonts from Fontsource | Titles, captions, interface | SIL Open Font License 1.1 or Apache 2.0, listed per font in `FONT_LICENSES.txt` |
 

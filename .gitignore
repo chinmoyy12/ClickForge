@@ -5,3 +5,4 @@ test-media/
 test-output/
 *.log
 vendor/
+site-dist/

@@ -1,0 +1,5 @@
+name: Preset or tool idea
+description: An effect, transition, sound or tool you want
+labels: [idea]
+body:
+  - { type: textarea, id: idea, attributes: { label: What should it do, description: Describe the look. A link to a public example helps. }, validations: { required: true } }

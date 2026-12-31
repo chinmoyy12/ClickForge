@@ -25,6 +25,20 @@ Drag clips to move them, or drop one on another to change the order. Drag edges 
 
 Press the diamond beside any slider to set a key at the playhead, move the playhead, and change the value. Easing appears under animated values.
 
+Press U for the keyframe panel. Drag keys, press F9 for easy ease, or open **Graph** to shape the curve. **Modifier** adds movement such as wiggle or sway without keys.
+
+## Tools
+
+Open **Tools** or press Shift+T. Select a clip, then click a tool. If a tool does not fit the selection it says what to select. Every tool is one undo step. The [tool list](TOOLS.md) has all 413.
+
+- **Masks.** Pick a shape, or press P and click corners on the picture. Press Enter to finish. In the Mask tab you can feather, invert, combine and keyframe it, and **Make it follow the picture** tracks it.
+- **One area only.** Under an effect, **Applies to** limits it to a mask, inside or outside.
+- **Shape layers.** Press R for a rectangle, or choose one of the shapes. Fill, outline, dash, gradient and draw-on are in the Shape tab.
+- **Track a point.** Click something with clear detail, then Track. It makes a null object. Choose it under **Follow** on a title or picture.
+- **Stabilise** steadies the selected clip and zooms in slightly to hide the edges.
+- **Cut out the person** and **Put text behind the person** run on your computer and take a while on long clips.
+- **Camera.** Add a camera move, then set a different **Depth** on each layer to see them slide past each other.
+
 ## Speed
 
 Choose a speed preset, or open the Speed tab and click the curve to add points. Below the zero line plays backwards. For slow motion from normal footage, use **Make in-between frames**; it estimates movement and can smear on fast or crossing motion.

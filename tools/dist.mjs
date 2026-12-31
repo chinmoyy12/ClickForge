@@ -14,7 +14,7 @@ const out = await build({
     electronLanguages: ['en-US'],
     // Everything is bundled into dist/, so no node_modules are shipped.
     files: ['dist/**/*', '!dist/test/**', 'package.json', '!node_modules/**'],
-    extraResources: [{ from: 'presets', to: 'presets' }, { from: 'samples', to: 'samples' }, { from: 'vendor/person', to: 'person' }, { from: 'vendor/win32', to: 'bin' }, { from: 'build/icon.png', to: 'build/icon.png' }, { from: 'docs', to: 'docs' }, { from: 'THIRD_PARTY.md', to: 'THIRD_PARTY.md' }, { from: 'public/fonts/LICENSES.txt', to: 'FONT_LICENSES.txt' }],
+    extraResources: [{ from: 'presets', to: 'presets' }, { from: 'samples', to: 'samples' }, { from: 'vendor/person', to: 'person' }, { from: 'vendor/win32', to: 'bin' }, { from: 'build/icon.png', to: 'build/icon.png' }, { from: 'docs', to: 'docs', filter: ['*.md'] }, { from: 'LICENSE', to: 'LICENSE.txt' }, { from: 'THIRD_PARTY.md', to: 'THIRD_PARTY.md' }, { from: 'public/fonts/LICENSES.txt', to: 'FONT_LICENSES.txt' }],
     fileAssociations: [{ ext: 'cforge', name: 'ClickForge project', role: 'Editor' }],
     win: { icon: 'build/icon.ico', artifactName: 'ClickForge-Setup-${version}.${ext}' },
     nsis: { oneClick: false, perMachine: false, allowToChangeInstallationDirectory: true, createDesktopShortcut: true, createStartMenuShortcut: true, deleteAppDataOnUninstall: false },
