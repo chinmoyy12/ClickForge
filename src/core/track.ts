@@ -40,6 +40,12 @@ export type Motion = { dx: number; dy: number; scale: number; rot: number };
 /** Best shift, zoom and turn that carries points A onto points B, ignoring the ones that moved differently. */
 export function fitMotion(A: { x: number; y: number }[], B: { x: number; y: number }[], aspect: number): Motion {
   let idx = A.map((_, i) => i); let m: Motion = { dx: 0, dy: 0, scale: 1, rot: 0 }; if (!A.length) return m;
+  // start from the pair of points most others agree with, so people walking through the shot do not pull the answer
+  if (A.length >= 6) {
+    let best = Infinity, keep: number[] | null = null; const n = A.length;
+    for (let k = 0; k < 80; k++) { const i = (k * 7) % n, j = (i + 1 + ((k * 13) % (n - 1))) % n; if (i === j) continue; const x = (A[j].x - A[i].x) * aspect, y = A[j].y - A[i].y, u = (B[j].x - B[i].x) * aspect, v = B[j].y - B[i].y, q = x * x + y * y; if (q < 0.01) continue; const c = (x * u + y * v) / q, d = (x * v - y * u) / q, tx = B[i].x * aspect - (c * A[i].x * aspect - d * A[i].y), ty = B[i].y - (d * A[i].x * aspect + c * A[i].y), e = A.map((a, z) => Math.hypot(c * a.x * aspect - d * a.y + tx - B[z].x * aspect, d * a.x * aspect + c * a.y + ty - B[z].y)), m1 = [...e].sort((a, b) => a - b)[n >> 1]; if (m1 < best) { best = m1; const lim = Math.max(0.0015, m1 * 2.5); keep = e.map((_, z) => z).filter((z) => e[z] <= lim); } }
+    if (keep && keep.length >= 4) idx = keep;
+  }
   for (let pass = 0; pass < 4; pass++) {
     const n = idx.length; let ax = 0, ay = 0, bx = 0, by = 0; for (const i of idx) { ax += A[i].x * aspect; ay += A[i].y; bx += B[i].x * aspect; by += B[i].y; } ax /= n; ay /= n; bx /= n; by /= n; let s1 = 0, s2 = 0, q = 0; for (const i of idx) { const x = A[i].x * aspect - ax, y = A[i].y - ay, u = B[i].x * aspect - bx, v = B[i].y - by; s1 += x * u + y * v; s2 += x * v - y * u; q += x * x + y * y; }
     const rot = n > 1 && q > 1e-6 ? Math.atan2(s2, s1) : 0, scale = n > 1 && q > 1e-6 ? Math.hypot(s1, s2) / q : 1, c = Math.cos(rot) * scale, s = Math.sin(rot) * scale, tx = bx - (c * ax - s * ay), ty = by - (s * ax + c * ay), err = (i: number) => { const x = A[i].x * aspect, y = A[i].y; return Math.hypot(c * x - s * y + tx - B[i].x * aspect, s * x + c * y + ty - B[i].y); };
@@ -48,6 +54,8 @@ export function fitMotion(A: { x: number; y: number }[], B: { x: number; y: numb
   }
   return m;
 }
+/** Compose two movements about the picture's middle: first a, then b. */
+export function compose(a: Motion, b: Motion, A: number): Motion { const r = (b.rot * Math.PI) / 180, c = Math.cos(r) * b.scale, s = Math.sin(r) * b.scale; return { dx: (c * a.dx * A - s * a.dy) / A + b.dx, dy: s * a.dx * A + c * a.dy + b.dy, scale: a.scale * b.scale, rot: a.rot + b.rot }; }
 /** Smooth a path with a Gaussian window; used to keep the intended camera move and drop the shake. */
 export function smooth(v: number[], sigma: number): number[] { const R = Math.ceil(sigma * 2.5); return v.map((_, i) => { let s = 0, w = 0; for (let j = -R; j <= R; j++) { const k = Math.max(0, Math.min(v.length - 1, i + j)), g = Math.exp((-0.5 * j * j) / (sigma * sigma)); s += v[k] * g; w += g; } return s / w; }); }
 /** Drop samples a straight line already covers, so a track leaves tidy keyframes. */

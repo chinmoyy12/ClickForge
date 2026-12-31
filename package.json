@@ -1,6 +1,6 @@
 {
  "name": "clickforge",
- "version": "1.1.0",
+ "version": "1.2.0",
  "private": true,
  "dependencies": {
   "@fontsource-variable/archivo": "^6.0.1",
@@ -51,6 +51,8 @@
  "scripts": {
   "presets": "tsx tools/build-presets.ts",
   "fonts": "node tools/fonts.mjs",
+  "tool-thumbs": "sh tests/run.sh tools/tool-thumbs.ts",
+  "test:tools": "sh tests/run.sh tests/tools.ts && sh tests/run.sh tests/work.ts && node tests/ui-tools.mjs",
   "thumbs": "sh tests/run.sh tools/thumbs.ts",
   "samples": "sh tests/run.sh tools/samples.ts",
   "build": "npm run presets && node tools/build.mjs",

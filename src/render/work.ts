@@ -3,7 +3,7 @@ import { ipcRenderer } from 'electron';
 import fs from 'node:fs'; import path from 'node:path';
 import type { ChildProcess } from 'node:child_process';
 import type { Media } from '../core/types';
-import { autoPoints, fitMotion, goodPoint, Tracker, type Gray, type Motion, type TrackPoint } from '../core/track';
+import { autoPoints, fitMotion, goodPoint, compose, Tracker, type Gray, type Motion, type TrackPoint } from '../core/track';
 import { MediaError, start } from '../main/ff'; import { even, fitShort, seekTo, videoFilter } from '../main/ffargs';
 
 export type Work =
@@ -31,15 +31,13 @@ async function points(j: Extract<Work, { type: 'points' }>, report: (p: number) 
     out.push(l.map((v) => ({ x: v.x + q.x - p.x, y: v.y + q.y - p.y, ok: v.ok }))); }
   return { from: j.from, pts: out };
 }
-/** Compose two movements about the picture's middle: first a, then b. */
-export function then(a: Motion, b: Motion, A: number): Motion { const r = (b.rot * Math.PI) / 180, c = Math.cos(r) * b.scale, s = Math.sin(r) * b.scale; return { dx: (c * a.dx * A - s * a.dy) / A + b.dx, dy: s * a.dx * A + c * a.dy + b.dy, scale: a.scale * b.scale, rot: a.rot + b.rot }; }
 async function motion(j: Extract<Work, { type: 'motion' }>, report: (p: number) => void): Promise<Motion[]> {
   const g = await grays(j.media, j.from, j.count, report), s = Math.max(0, Math.min(j.count - 1, j.at - j.from)), A = g[0].w / g[0].h, out: Motion[] = new Array(j.count), zero: Motion = { dx: 0, dy: 0, scale: 1, rot: 0 }; let n = 0; out[s] = zero;
   const seeds = (f: Gray, m: Motion) => { if (!j.area) return autoPoints(f, 30); const a = j.area, cx = a.x + a.w / 2, cy = a.y + a.h / 2, r = (m.rot * Math.PI) / 180, k = m.scale, px = (cx - 0.5) * A, py = cy - 0.5, X = (Math.cos(r) * px * k - Math.sin(r) * py * k) / A + 0.5 + m.dx, Y = Math.sin(r) * px * k + Math.cos(r) * py * k + 0.5 + m.dy, w = a.w * k, h = a.h * k, o: { x: number; y: number }[] = []; const x0 = Math.max(0.01, X - w / 2), y0 = Math.max(0.01, Y - h / 2), x1 = Math.min(0.99, X + w / 2), y1 = Math.min(0.99, Y + h / 2); if (x1 - x0 < 0.01 || y1 - y0 < 0.01) return []; for (let v = 0; v < 4; v++) for (let u = 0; u < 4; u++) o.push(goodPoint(f, x0 + ((u + 0.5) / 4) * (x1 - x0), y0 + ((v + 0.5) / 4) * (y1 - y0), Math.max(0.01, Math.min(x1 - x0, y1 - y0) / 9))); return o; };
   const run = async (dir: 1 | -1) => {
     let base = zero, start0 = seeds(g[s], zero), t = start0.map((q) => new Tracker(g[s], q.x, q.y, j.area ? 0.035 : 0.045)).filter((q) => q.usable()), a0 = t.map((q) => q.at), since = 0; if (t.length < (j.area ? 1 : 4)) throw new MediaError(j.area ? 'The area is too plain to follow. Cover something with more detail.' : 'This clip has too little detail to measure camera movement.');
     for (let i = s + dir; i >= 0 && i < j.count; i += dir) {
-      t.forEach((q) => q.step(g[i])); const ok = t.map((_, k) => k).filter((k) => !t[k].lost); let m = ok.length ? fitMotion(ok.map((k) => a0[k]), ok.map((k) => t[k].at), A) : zero; if (j.area && ok.length < 3) m = { ...m, scale: 1, rot: 0 }; out[i] = ok.length ? then(base, m, A) : out[i - dir]; since++;
+      t.forEach((q) => q.step(g[i])); const ok = t.map((_, k) => k).filter((k) => !t[k].lost); let m = ok.length ? fitMotion(ok.map((k) => a0[k]), ok.map((k) => t[k].at), A) : zero; if (j.area && ok.length < 3) m = { ...m, scale: 1, rot: 0 }; out[i] = ok.length ? compose(base, m, A) : out[i - dir]; since++;
       // take fresh points when many have gone, or when the view has moved on
       if (ok.length < Math.max(j.area ? 4 : 8, t.length * 0.5) || since > 90) { const fresh = seeds(g[i], out[i]).map((q) => new Tracker(g[i], q.x, q.y, j.area ? 0.035 : 0.045)).filter((q) => q.usable()); if (fresh.length >= Math.max(2, ok.length * 0.6)) { base = out[i]; t = fresh; a0 = t.map((q) => q.at); since = 0; } }
       if (++n % 6 === 0) { report(0.4 + (0.6 * n) / j.count); await breathe(); if (stop) throw new MediaError('Stopped.'); }

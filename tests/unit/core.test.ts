@@ -39,7 +39,7 @@ describe('presets', () => {
 });
 describe('project files', () => {
   it('round-trips', () => { let p = make(3); for (const pr of lib.all.filter((_, i) => i % 9 === 0)) try { p = applyPreset(p, pr, { selection: pr.cat === 'text' ? [] : [V(p)[0].id], playhead: 120 }).project; } catch { /* does not apply here */ } expect(loadProject(saveProject(p))).toEqual(p); });
-  it('upgrades format 1', () => { const p: any = JSON.parse(saveProject(make(1))); p.schema = 1; p.tracks[0].clips[0].speed = 2; delete p.tracks[0].clips[0].matte; delete p.tracks[0].duck; p.markers = [30, 60]; delete p.inOut; const q = loadProject(JSON.stringify(p)); expect(q.schema).toBe(2); expect(q.tracks[0].clips[0].speed.points[0].v).toBe(2); expect(q.markers[1].t).toBe(60); });
+  it('upgrades format 1', () => { const p: any = JSON.parse(saveProject(make(1))); p.schema = 1; p.tracks[0].clips[0].speed = 2; delete p.tracks[0].clips[0].matte; delete p.tracks[0].duck; p.markers = [30, 60]; delete p.inOut; const q = loadProject(JSON.stringify(p)); expect(q.schema).toBe(3); expect(q.tracks[0].clips[0].speed.points[0].v).toBe(2); expect(q.markers[1].t).toBe(60); });
   it('refuses damaged, foreign and newer files', () => { expect(() => loadProject('{"app":')).toThrow(/readable/); expect(() => loadProject('{}')).toThrow(/not a ClickForge/); expect(() => loadProject('{"app":"clickforge","schema":99}')).toThrow(/newer/); const p: any = make(2); p.tracks[0].clips[1].start = 10; expect(() => loadProject(JSON.stringify(p))).toThrow(/overlaps/); });
 });
 describe('one-click edits', () => {

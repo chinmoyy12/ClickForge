@@ -22,7 +22,7 @@ export class ToolError extends Error {}
 type AnyFx = [string, Record<string, ParamValue>];
 class X {
   fps: number; W: number; H: number; c!: Clip; t = 0;
-  constructor(public p: Project, public clips: Clip[], public frame: number, public levels?: number[][]) { this.fps = fpsOf(p.settings.fps); this.W = p.settings.w; this.H = p.settings.h; if (clips.length) { this.c = clips[clips.length - 1]; this.t = Math.max(0, Math.min(this.c.dur - 1, frame - this.c.start)); } }
+  constructor(public p: Project, public clips: Clip[], public frame: number, public levels?: number[][], public picked = true) { this.fps = fpsOf(p.settings.fps); this.W = p.settings.w; this.H = p.settings.h; if (clips.length) { this.c = clips[clips.length - 1]; this.t = Math.max(0, Math.min(this.c.dur - 1, frame - this.c.start)); } }
   s(sec: number) { return Math.max(1, Math.round(sec * this.fps)); }
   get ids() { return this.clips.map((c) => c.id); }
   each(f: (c: Clip, t: number, i: number) => Clip, r: Omit<ToolResult, 'project'> = {}): ToolResult { let p = this.p; this.clips.forEach((c, i) => { p = ops.mapClip(p, c.id, (q) => f(q, Math.max(0, Math.min(q.dur - 1, this.frame - q.start)), i)); }); return { project: p, ...r }; }
@@ -187,7 +187,7 @@ group('keys', 'keys', [
 ]);
 
 // ---------------------------------------------------------------- camera
-const cam = (x: X): { c: Clip; p: Project; fresh: boolean } => { const have = x.clips.find((c) => c.kind === 'camera') ?? cameraAt(x.p, x.frame); if (have) return { c: have, p: x.p, fresh: false }; const end = Math.max(x.frame + x.s(3), projectEnd(x.p)), c = newClip('camera', 'Camera', x.c && x.c.kind !== 'camera' ? x.c.start : 0, x.c && x.c.kind !== 'camera' ? x.c.dur : end, { cam: { zoom: 1, focus: 0, aperture: 0 } }); return { c, p: onTop(x.p, c), fresh: true }; };
+const cam = (x: X): { c: Clip; p: Project; fresh: boolean } => { const have = x.clips.find((c) => c.kind === 'camera') ?? cameraAt(x.p, x.frame); if (have) return { c: have, p: x.p, fresh: false }; const end = Math.max(x.frame + x.s(3), projectEnd(x.p)), c = newClip('camera', 'Camera', x.picked && x.c && x.c.kind !== 'camera' ? x.c.start : 0, x.picked && x.c && x.c.kind !== 'camera' ? x.c.dur : end, { cam: { zoom: 1, focus: 0, aperture: 0 } }); return { c, p: onTop(x.p, c), fresh: true }; };
 const camera = (id: string, name: string, desc: string, make: (x: X, c: Clip) => Partial<Clip> & { move?: Partial<Transform>; lens?: Partial<NonNullable<Clip['cam']>> }, tags = ''): Row => [id, name, desc, (x) => { const { c, p } = cam(x), { move: m, lens, ...rest } = make(x, c); return { project: ops.mapClip(p, c.id, (q) => ({ ...tf(q, m ?? {}), ...rest, cam: { ...q.cam!, ...lens } })), select: [c.id], tab: 'basic' }; }, 'none', `3d ${tags}`];
 const D = (x: X) => (Math.max(x.W, x.H) * 1.2) / x.W;
 group('camera', 'none', [
@@ -287,5 +287,5 @@ export const keyedClip = (c: Clip) => props(c).some((p) => isKeyed(p.a)) || c.ma
 export function toolTargets(t: Tool, x: ToolCtx): Clip[] { const sel = x.ids.map((i) => ops.find(x.p, i)).filter((f) => f && !f.track.locked).map((f) => f!.clip); if (sel.length) { const ok = sel.filter((c) => suits(t.need, c)); if (ok.length || t.need !== 'none') return t.need === 'none' ? sel.filter(solid) : ok; } const here = x.p.tracks.filter((q) => !q.locked && !q.hidden).flatMap((q) => q.clips.filter((c) => x.frame >= c.start && x.frame < c.start + c.dur && suits(t.need, c))); return here.slice(-1); }
 /** Why a tool cannot run right now, in plain words; null when it can. */
 export function toolBlocked(t: Tool, x: ToolCtx): string | null { if (t.need === 'none') return null; const l = toolTargets(t, x); if (t.need === 'many' ? l.length < 2 : !l.length) return x.ids.length && x.ids.every((i) => ops.find(x.p, i)?.track.locked) ? 'That track is locked. Unlock it to make changes.' : WHY[t.need]; if (t.need === 'beats' && !x.p.markers.some((m) => m.kind === 'beat')) return WHY.beats; return null; }
-export function runTool(t: Tool, x: ToolCtx): ToolResult { if (!t.run) throw new ToolError(`${t.name} works from the monitor.`); const no = toolBlocked(t, x); if (no) throw new ToolError(no); if (t.need === 'levels' && !x.levels?.length) throw new ToolError(WHY.levels); const r = t.run(new X(x.p, toolTargets(t, x), x.frame, x.levels)); return { message: `${t.name} applied`, ...r, project: ops.tidy(r.project) }; }
+export function runTool(t: Tool, x: ToolCtx): ToolResult { if (!t.run) throw new ToolError(`${t.name} works from the monitor.`); const no = toolBlocked(t, x); if (no) throw new ToolError(no); if (t.need === 'levels' && !x.levels?.length) throw new ToolError(WHY.levels); const r = t.run(new X(x.p, toolTargets(t, x), x.frame, x.levels, x.ids.length > 0)); return { message: `${t.name} applied`, ...r, project: ops.tidy(r.project) }; }
 export { dropKey, setProp };
