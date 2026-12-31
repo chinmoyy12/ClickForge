@@ -1,6 +1,7 @@
 /** Core video effects. Each is one original shader; presets are tuned settings and stacks of these. */
 import { col, en, f, type FxDef } from './glsl';
 import { FX2 } from './fx2';
+import { FX3 } from './fx3';
 
 const D: FxDef[] = [
   // ---------- camera and motion
@@ -202,4 +203,4 @@ D.push({
 });
 D.push({ id: 'lut', name: 'LUT', color: true, lut: true, ps: [{ k: 'lut', l: 'LUT', t: 'e', min: 0, max: 0, d: '' }, f('amount', 'Intensity', 0, 1, 1, 0)], glsl: `vec3 grade(vec3 c,vec2 uv){ float n=float(textureSize(uLut,0).x); vec3 k=clamp(c,0.,1.); vec3 r=texture(uLut,k*(n-1.)/n+.5/n).rgb; return mix(c,r,p_amount); }` });
 
-export const FX: Record<string, FxDef> = Object.fromEntries([...D, ...FX2].map((d) => [d.id, d]));
+export const FX: Record<string, FxDef> = Object.fromEntries([...D, ...FX2, ...FX3].map((d) => [d.id, d]));

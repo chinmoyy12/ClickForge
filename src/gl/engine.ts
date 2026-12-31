@@ -1,9 +1,11 @@
 /** The one render path. Live preview, thumbnails and export all call Engine.render() with the same project and frame number. */
 import { ease, isAnim, val } from '../core/anim';
+import { cameraAt, flat, inv3, mul3, place3d, type M3 } from '../core/matrix';
 import { curve as speedCurve, fpsOf, speedNow, srcTime } from '../core/speed';
-import type { Clip, FxInst, Media, Op, Project, Track, Transition } from '../core/types';
+import type { Clip, FxInst, Mask, Media, Op, Project, Track, Transition } from '../core/types';
 import { FX } from './fx';
 import { COMMON, VERT, type FxDef } from './glsl';
+import { drawMasks, drawShape, maskKey, shapeStill } from './shape';
 import { drawText, FONTS, isStill } from './text';
 import { TR, TR_COMMON } from './transitions';
 
@@ -21,21 +23,25 @@ type Prog = { p: WebGLProgram; u: Map<string, WebGLUniformLocation | null> };
 const hash = (s: string) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967296; };
 const hex = (h: string): [number, number, number] => { const n = parseInt((h || '#000000').slice(1), 16); return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; };
 
-const BLEND = `${COMMON} uniform sampler2D uTex; uniform sampler2D uDst; uniform sampler2D uMat; uniform float uOp; uniform int uMode; uniform int uMk; uniform vec4 uMb; uniform vec4 uMp; uniform float uMr; uniform int uMi; uniform float uPts[24]; uniform int uNp; uniform int uMt;
+const BLEND = `${COMMON} uniform sampler2D uTex; uniform sampler2D uDst; uniform sampler2D uMat; uniform float uOp; uniform int uMode; uniform sampler2D uMask; uniform int uMk; uniform int uMt;
 float sat3(vec3 c){ return max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b)); } float lm(vec3 c){ return dot(c,vec3(.3,.59,.11)); }
 vec3 clipc(vec3 c){ float l=lm(c),n=min(c.r,min(c.g,c.b)),x=max(c.r,max(c.g,c.b)); if(n<0.) c=l+(c-l)*l/(l-n); if(x>1.) c=l+(c-l)*(1.-l)/(x-l); return c; }
 vec3 sl(vec3 c,float l){ return clipc(c+l-lm(c)); } vec3 ss(vec3 c,float s){ float mn=min(c.r,min(c.g,c.b)),mx=max(c.r,max(c.g,c.b)); return mx>mn?(c-mn)*s/(mx-mn):vec3(0.); }
 vec3 hl(vec3 a,vec3 b){ return mix(2.*a*b,1.-2.*(1.-a)*(1.-b),step(.5,b)); }
 vec3 bm(vec3 d,vec3 s){ if(uMode==1) return d*s; if(uMode==2) return d+s-d*s; if(uMode==3) return hl(s,d); if(uMode==4) return mix(d-(1.-2.*s)*d*(1.-d),d+(2.*s-1.)*(mix(((16.*d-12.)*d+4.)*d,sqrt(max(d,0.)),step(.25,d))-d),step(.5,s)); if(uMode==5) return hl(d,s); if(uMode==6) return min(d+s,1.); if(uMode==7) return max(d-s,0.); if(uMode==8) return abs(d-s); if(uMode==9) return d+s-2.*d*s; if(uMode==10) return min(d,s); if(uMode==11) return max(d,s); if(uMode==12) return min(vec3(1.),d/max(1.-s,.004)); if(uMode==13) return 1.-min(vec3(1.),(1.-d)/max(s,.004)); if(uMode==14) return sl(ss(s,sat3(d)),lm(d)); if(uMode==15) return sl(ss(d,sat3(s)),lm(d)); if(uMode==16) return sl(s,lm(d)); if(uMode==17) return sl(d,lm(s)); return s; }
-float mask(vec2 uv){ if(uMk==0) return 1.; vec2 q=rot(-uMr)*(asp(uv)-asp(vec2(uMb.x,1.-uMb.y))),b=uMb.zw*uAsp*.5; float d=0.; float fe=max(uMp.x,.0012),ex=uMp.y; if(uMk==1){ float r=uMp.z*min(b.x,b.y); vec2 k=abs(q)-b+r; d=length(max(k,0.))+min(max(k.x,k.y),0.)-r; } else if(uMk==2){ vec2 e=max(b,vec2(1e-3)); float k=length(q/e); d=(k-1.)*min(e.x,e.y); } else if(uMk==3) d=q.y; else if(uMk==4){ float s=1.; vec2 p=asp(uv); d=1e9; for(int i=0,j=uNp-1;i<uNp;j=i,i++){ vec2 a=asp(vec2(uPts[i*2],1.-uPts[i*2+1])),c=asp(vec2(uPts[j*2],1.-uPts[j*2+1])); vec2 e=c-a,w=p-a; vec2 z=w-e*clamp(dot(w,e)/max(dot(e,e),1e-6),0.,1.); d=min(d,dot(z,z)); bvec3 cd=bvec3(p.y>=a.y,p.y<c.y,e.x*w.y>e.y*w.x); if(all(cd)||all(not(cd))) s=-s; } d=s*sqrt(d); } else if(uMk==5){ vec2 e=q/max(b,vec2(1e-3)); e.y+=.1; float k=length(vec2(e.x,e.y-.62*sqrt(abs(e.x)))); d=(k-.92)*min(b.x,b.y); } else { vec2 e=q/max(b,vec2(1e-3)); float t=atan(e.x,e.y),s=TAU/5.; float w=abs(mod(t+s*.5,s)-s*.5); float R=.4/(cos(w)*.42+sin(w)*.98*.62+.0)*.92; R=mix(1.,.42,smoothstep(0.,1.,w/(s*.5))); d=(length(e)-R)*min(b.x,b.y)*.8; } float m=1.-smoothstep(-fe,fe*.5,d-ex); return uMi==1?1.-m:m; }
+float mask(vec2 uv){ return uMk==0?1.:texture(uMask,vec2(uv.x,1.-uv.y)).a; }
 void main(){ vec4 s=texture(uTex,v),d=texture(uDst,v); float k=uOp*mask(v); if(uMt>0){ vec4 m=texture(uMat,v); float a=(uMt==1||uMt==3)?m.a:lum(m.rgb); k*=uMt>2?1.-a:a; } s*=k; if(uMode==0){ o=s+d*(1.-s.a); return; } vec3 sc=s.a>0.?s.rgb/s.a:vec3(0.),dc=d.a>0.?d.rgb/d.a:vec3(0.); vec3 b=bm(clamp(dc,0.,1.),clamp(sc,0.,1.)); vec3 r=(1.-d.a)*s.rgb+(1.-s.a)*d.rgb+s.a*d.a*b; o=vec4(r,s.a+d.a*(1.-s.a)); }`;
-const PLACE = `${COMMON} uniform sampler2D uTex; uniform sampler2D uUv; uniform sampler2D uVv; uniform int uYuv; uniform vec2 uPos; uniform vec2 uSz; uniform float uRot; uniform vec2 uAnc; uniform vec4 uCrop; uniform vec2 uFlip; uniform float uDark; uniform float uW; uniform int uAlphaKeep;
-void main(){ vec2 q=(v-.5)*uRes; q.y=-q.y; q-=uPos; q=rot(-uRot)*q; q+=uAnc; vec2 u=q/uSz*uFlip+.5; vec2 aw=1./abs(uSz); vec2 lo=uCrop.xy,hi=1.-uCrop.zw; vec2 e=smoothstep(lo-aw*.5,lo+aw*.5,u)*smoothstep(hi+aw*.5,hi-aw*.5,u); float k=e.x*e.y; if(k<=0.){ o=vec4(0.); return; } u=clamp(u,0.,1.); vec4 c; if(uYuv==1){ float y=texture(uTex,u).r,b=texture(uUv,u).r-.50196,r=texture(uVv,u).r-.50196; c=vec4(clamp(vec3(y+1.5748*r,y-.1873*b-.4681*r,y+1.8556*b),0.,1.),1.); } else c=texture(uTex,u); c.rgb*=uDark; o=c*k*uW; }`;
+const PLACE = `${COMMON} uniform sampler2D uTex; uniform sampler2D uUv; uniform sampler2D uVv; uniform int uYuv; uniform vec2 uPos; uniform vec2 uSz; uniform float uRot; uniform vec2 uAnc; uniform vec4 uCrop; uniform vec2 uFlip; uniform float uDark; uniform float uW; uniform int uWarp; uniform mat3 uInv; uniform int uCut; uniform sampler2D uCutT; uniform vec3 uCutP;
+void main(){ vec2 q=(v-.5)*uRes; q.y=-q.y; float near=1.; if(uWarp==1){ vec3 h=uInv*vec3(q,1.); if(h.z<=1e-5){ o=vec4(0.); return; } q=h.xy/h.z; } else { q-=uPos; q=rot(-uRot)*q; } q+=uAnc; vec2 u=q/uSz*uFlip+.5; vec2 aw=uWarp==1?max(fwidth(u),1e-5):1./abs(uSz); vec2 lo=uCrop.xy,hi=1.-uCrop.zw; vec2 e=smoothstep(lo-aw*.5,lo+aw*.5,u)*smoothstep(hi+aw*.5,hi-aw*.5,u); float k=e.x*e.y; if(k<=0.){ o=vec4(0.); return; } u=clamp(u,0.,1.); vec4 c; if(uYuv==1){ float y=texture(uTex,u).r,b=texture(uUv,u).r-.50196,r=texture(uVv,u).r-.50196; c=vec4(clamp(vec3(y+1.5748*r,y-.1873*b-.4681*r,y+1.8556*b),0.,1.),1.); } else c=texture(uTex,u); c.rgb*=uDark; if(uCut>0){ float m=texture(uCutT,u).r; float a=smoothstep(.5-uCutP.x-uCutP.y,.5+uCutP.x-uCutP.y,m); c*=uCut==2?1.-a:a; } o=c*k*uW; }`;
+/** A frame-sized layer seen through a 3D placement. */
+const WARP = `${COMMON} uniform sampler2D uTex; uniform mat3 uInv; uniform float uW; uniform float uFlipY; void main(){ vec2 q=(v-.5)*uRes; q.y=-q.y; vec3 h=uInv*vec3(q,1.); if(h.z<=1e-5){ o=vec4(0.); return; } vec2 u=h.xy/h.z/uRes+.5,w=max(fwidth(u),1e-5); float k=smoothstep(-.5*w.x,.5*w.x,u.x)*smoothstep(1.+.5*w.x,1.-.5*w.x,u.x)*smoothstep(-.5*w.y,.5*w.y,u.y)*smoothstep(1.+.5*w.y,1.-.5*w.y,u.y); u=clamp(u,0.,1.); o=texture(uTex,vec2(u.x,uFlipY>.5?u.y:1.-u.y))*k*uW; }`;
+const PART = `${COMMON} uniform sampler2D uTex; uniform sampler2D uDst; uniform sampler2D uMask; uniform int uMi; void main(){ float m=texture(uMask,vec2(v.x,1.-v.y)).a; o=mix(texture(uDst,v),texture(uTex,v),uMi==1?1.-m:m); }`;
 const COPY = `${COMMON} uniform sampler2D uTex; uniform float uFlipY; void main(){ o=texture(uTex,vec2(v.x,uFlipY>.5?1.-v.y:v.y)); }`;
 const DOWN = `${COMMON} uniform sampler2D uTex; void main(){ vec2 d=.5/uRes; o=(texture(uTex,v+vec2(-d.x,-d.y)*.5)+texture(uTex,v+vec2(d.x,-d.y)*.5)+texture(uTex,v+vec2(-d.x,d.y)*.5)+texture(uTex,v+vec2(d.x,d.y)*.5))*.25; }`;
 const GAUSS = `${COMMON} uniform sampler2D uTex; uniform vec2 uDir; uniform float uSig; void main(){ vec4 s=texture(uTex,v); float w=1.; for(int i=1;i<13;i++){ float x=float(i); float g=exp(-.5*x*x/(uSig*uSig)); if(g<.002) break; s+=(texture(uTex,v+uDir*x)+texture(uTex,v-uDir*x))*g; w+=2.*g; } o=s/w; }`;
 const MODES = ['normal', 'multiply', 'screen', 'overlay', 'softlight', 'hardlight', 'add', 'subtract', 'difference', 'exclusion', 'darken', 'lighten', 'dodge', 'burn', 'hue', 'saturation', 'color', 'luminosity'];
-const MASKS = ['none', 'rect', 'ellipse', 'linear', 'polygon', 'heart', 'star'];
+/** Movement is averaged over this many moments for a clip with motion blur, across half a frame like a film shutter. */
+const SHUTTER = 9;
 
 /** Uniform declarations for a definition's parameters. */
 const decl = (d: FxDef) => d.ps.map((p) => (p.t === 'f' || p.t === 'e' ? (p.k === 'lut' ? '' : `uniform float p_${p.k};`) : p.t === 'c' ? `uniform vec3 p_${p.k};` : p.t === 'bands' ? `uniform float p_${p.k}[8];` : 'uniform sampler2D uCurve;')).join('\n');
@@ -64,6 +70,7 @@ export function sourceFrames(clip: Clip, media: Media, localSec: number, p: Proj
   }
   return [{ index: cl(Math.floor(pos + 1e-4)), w: 1 }];
 }
+const cutIndex = (c: Clip, cut: Media, i: number) => Math.max(0, Math.min(cut.frames - 1, i - c.cut!.from));
 const active = (f: FxInst, local: number) => f.on && (local >= f.at || f.at === 0) && (!f.dur || local < f.at + f.dur);
 /** Frames drop to a lower rate when a step-printing effect is on the clip. */
 function stepped(clip: Clip, sec: number, local: number): number {
@@ -121,6 +128,7 @@ export class Engine {
   private i1(p: Prog, n: string, x: number) { const l = this.loc(p, n); if (l) this.gl.uniform1i(l, x); }
   private f2(p: Prog, n: string, x: number, y: number) { const l = this.loc(p, n); if (l) this.gl.uniform2f(l, x, y); }
   private f4(p: Prog, n: string, a: number, b: number, c: number, d: number) { const l = this.loc(p, n); if (l) this.gl.uniform4f(l, a, b, c, d); }
+  private m3(p: Prog, n: string, m: M3) { const l = this.loc(p, n); if (l) this.gl.uniformMatrix3fv(l, true, m); }
   private bind(p: Prog, n: string, unit: number, t: WebGLTexture, target = 0) { const l = this.loc(p, n); if (!l) return; const gl = this.gl; gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(target || gl.TEXTURE_2D, t); gl.uniform1i(l, unit); }
 
   private mkFbo(w: number, h: number): Fbo {
@@ -222,8 +230,8 @@ export class Engine {
       if (!m || m.kind === 'audio' || c.off) return;
       if (m.kind === 'image') { out.push({ media: m, index: 0 }); return; }
       const local = frame - c.start, sec = stepped(c, local / fps, local);
-      for (const s of sourceFrames(c, m, sec, p)) out.push({ media: m, index: s.index });
-      if (!opts.bypassFx) for (const f of c.fx) if (active(f, local)) for (const o of f.ops) { const h = FX[o.fx]?.hist; if (h) { const d = val((o.p.delay ?? FX[o.fx].ps.find((x) => x.k === 'delay')!.d) as number, local); for (let k = 1; k <= h; k++) out.push({ media: m, index: sourceFrames(c, m, Math.max(0, sec - d * k), p)[0].index }); } }
+      const cut = c.cut ? p.media[c.cut.mediaId] : null; for (const s of sourceFrames(c, m, sec, p)) { out.push({ media: m, index: s.index }); if (cut) out.push({ media: cut, index: cutIndex(c, cut, s.index) }); }
+      if (!opts.bypassFx) for (const f of c.fx) if (active(f, local)) for (const o of f.ops) { const h = FX[o.fx]?.hist; if (h) { const d = val((o.p.delay ?? FX[o.fx].ps.find((x) => x.k === 'delay')!.d) as number, local); for (let k = 1; k <= h; k++) { const i = sourceFrames(c, m, Math.max(0, sec - d * k), p)[0].index; out.push({ media: m, index: i }); if (cut) out.push({ media: cut, index: cutIndex(c, cut, i) }); } } }
     };
     for (const t of p.tracks) { if (t.kind === 'audio' || t.hidden) continue; const s = activePair(t, frame); if (s?.clip) add(s.clip); if (s?.a) { add(s.a); add(s.b!); } }
     const seen = new Set<string>();
@@ -233,49 +241,76 @@ export class Engine {
   /** Clip picture placed on a frame-sized layer, before effects. */
   private place(p: Project, c: Clip, frame: number, sec: number, prov: FrameProvider, one = false): Fbo {
     const gl = this.gl, dst = this.take(), local = frame - c.start, fps = fpsOf(p.settings.fps), W = this.W, H = this.H;
-    if (c.kind === 'color') { const [r, g, b] = hex(c.color ?? '#000000'); this.clear(dst, [r, g, b, 1]); return dst; }
-    if (c.kind === 'text') {
-      const still = isStill(c), key = still ? `txt:${W}x${H}:${JSON.stringify([c.text, c.tf])}` : `txt~${c.id}`;
-      let cv = this.textCv.get(still ? 'still' : c.id);
-      if (!cv) { cv = document.createElement('canvas'); this.textCv.set(still ? 'still' : c.id, cv); if (this.textCv.size > 12) this.textCv.delete([...this.textCv.keys()].find((k) => k !== 'still' && k !== c.id)!); }
-      if (!still || !this.tex.has(key)) { drawText(cv, c, Math.max(0, Math.min(c.dur, local)), fps, W, H, Engine.beat(p, frame)[0]); if (!still) this.forget(key); }
-      const t = this.upload({ key, w: W, h: H, bitmap: cv });
-      const q = this.use(this.prog('copy', () => COPY)); this.f1(q, 'uFlipY', 1); this.bind(q, 'uTex', 0, t.t[0]); this.draw(q, dst); return dst;
+    const cam = cameraAt(p, frame), moments = c.mblur ? Array.from({ length: SHUTTER }, (_, i) => frame + (i / (SHUTTER - 1) - 0.5) * 0.5) : [frame];
+    const inv = (f: number, plain: boolean): M3 | null => { const P = place3d(p, c, f, W, H, cam); if (!P) return plain ? inv3(flat(c, f - c.start, W, H)) : null; return inv3(P.h); };
+    if (c.kind === 'color') {
+      const [r, g, b] = hex(c.color ?? '#000000'), P = place3d(p, c, frame, W, H, cam); if (!P) { this.clear(dst, [r, g, b, 1]); return dst; }
+      const solid = this.take(); this.clear(solid, [r, g, b, 1]); this.clear(dst); const m = inv3(P.h); if (m) this.warp(solid, m, dst, 1, false); return dst;
+    }
+    if (c.kind === 'text' || c.kind === 'shape') {
+      const text = c.kind === 'text', still = (text ? isStill(c) : shapeStill(c)) && !c.mblur, id = still ? 'still' : c.id;
+      let cv = this.textCv.get(id);
+      if (!cv) { cv = document.createElement('canvas'); this.textCv.set(id, cv); if (this.textCv.size > 12) this.textCv.delete([...this.textCv.keys()].find((k) => k !== 'still' && k !== c.id)!); }
+      this.clear(dst); gl.blendFunc(gl.ONE, gl.ONE);
+      for (const f of moments) {
+        const t = f - c.start, key = still ? `cv:${W}x${H}:${JSON.stringify([c.text ?? c.shape, c.tf])}` : `cv~${c.id}`;
+        if (!still || !this.tex.has(key)) { if (text) drawText(cv, c, Math.max(0, Math.min(c.dur, t)), fps, W, H, Engine.beat(p, frame)[0]); else drawShape(cv, c, t, fps, W, H); if (!still) this.forget(key); }
+        const x = this.upload({ key, w: W, h: H, bitmap: cv }), P = place3d(p, c, f, W, H, cam); gl.enable(gl.BLEND);
+        // the canvas already holds the flat placement, so undo that before applying the full one
+        if (P) { const m = inv3(P.h); if (m) this.warp({ t: x.t[0], w: W, h: H }, mul3(flat(c, t, W, H), m), dst, 1 / moments.length, true); } else { const q = this.use(this.prog('warp', () => WARP)); this.m3(q, 'uInv', [1, 0, 0, 0, 1, 0, 0, 0, 1]); this.f1(q, 'uW', 1 / moments.length); this.f1(q, 'uFlipY', 1); this.bind(q, 'uTex', 0, x.t[0]); this.draw(q, dst); }
+        gl.disable(gl.BLEND);
+      }
+      return dst;
     }
     this.clear(dst);
     const m = c.speed.retime === 'flow' && c.flowMediaId && p.media[c.flowMediaId] ? p.media[c.flowMediaId] : c.mediaId ? p.media[c.mediaId] : null;
     if (!m) return dst;
     let list = m.kind === 'image' ? [{ index: 0, w: 1 }] : sourceFrames(c, m, sec, p);
     if (one) list = [{ index: list[0].index, w: 1 }]; // echoes use one source frame each, as needs() reports
-    const got: { s: Src; w: number }[] = [];
-    for (const { index, w } of list) { const r = prov.get(m, index); if (!r) { this.missed.push({ media: m, index }); continue; } if (!r.exact) this.inexact++; got.push({ s: r.src, w }); }
+    const got: { s: Src; w: number; cut: Src | null }[] = [], cm = c.cut ? p.media[c.cut.mediaId] : null;
+    for (const { index, w } of list) {
+      const r = prov.get(m, index); if (!r) { this.missed.push({ media: m, index }); continue; } if (!r.exact) this.inexact++;
+      let cut: Src | null = null; if (cm) { const i = cutIndex(c, cm, index), k = prov.get(cm, i); if (!k) { this.missed.push({ media: cm, index: i }); continue; } if (!k.exact) this.inexact++; cut = k.src; }
+      got.push({ s: r.src, w, cut });
+    }
     if (!got.length) return dst;
     const total = got.reduce((a, b) => a + b.w, 0), tf = c.tf;
     const q = this.use(this.prog('place', () => PLACE)), sw = m.w || got[0].s.w, sh = m.h || got[0].s.h;
-    const pass = (scale: number, x: number, y: number, rot: number, dark: number, target: Fbo, crop: boolean, sx: number, sy: number) => {
+    const pass = (scale: number, x: number, y: number, rot: number, dark: number, target: Fbo, crop: boolean, sx: number, sy: number, at = local, warp: M3 | null = null, share = 1) => {
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
-      this.use(q); this.f2(q, 'uPos', x, y); this.f2(q, 'uSz', sw * scale * Math.max(1e-4, Math.abs(sx)), sh * scale * Math.max(1e-4, Math.abs(sy))); this.f1(q, 'uRot', rot);
-      this.f2(q, 'uAnc', crop ? val(tf.ax, local) * sw * scale : 0, crop ? val(tf.ay, local) * sh * scale : 0); this.f2(q, 'uFlip', (tf.flipH ? -1 : 1) * (sx < 0 ? -1 : 1), (tf.flipV ? -1 : 1) * (sy < 0 ? -1 : 1)); this.f1(q, 'uDark', dark);
-      if (crop) this.f4(q, 'uCrop', val(tf.cl, local), val(tf.ct, local), val(tf.cr, local), val(tf.cb, local)); else this.f4(q, 'uCrop', 0, 0, 0, 0);
-      for (const g of got) { const t = this.upload(g.s); this.use(q); this.i1(q, 'uYuv', g.s.yuv ? 1 : 0); this.f1(q, 'uW', g.w / total); this.bind(q, 'uTex', 0, t.t[0]); this.bind(q, 'uUv', 1, t.t[1] ?? this.black); this.bind(q, 'uVv', 2, t.t[2] ?? this.black); this.draw(q, target); }
+      this.use(q); this.f2(q, 'uPos', x, y); this.f2(q, 'uSz', sw * scale * Math.max(1e-4, Math.abs(sx)), sh * scale * Math.max(1e-4, Math.abs(sy))); this.f1(q, 'uRot', rot); this.i1(q, 'uWarp', warp ? 1 : 0); if (warp) this.m3(q, 'uInv', warp);
+      this.f2(q, 'uAnc', crop ? val(tf.ax, at) * sw * scale : 0, crop ? val(tf.ay, at) * sh * scale : 0); this.f2(q, 'uFlip', (tf.flipH ? -1 : 1) * (sx < 0 ? -1 : 1), (tf.flipV ? -1 : 1) * (sy < 0 ? -1 : 1)); this.f1(q, 'uDark', dark);
+      if (crop) this.f4(q, 'uCrop', val(tf.cl, at), val(tf.ct, at), val(tf.cr, at), val(tf.cb, at)); else this.f4(q, 'uCrop', 0, 0, 0, 0);
+      for (const g of got) {
+        const t = this.upload(g.s), k = g.cut && crop ? this.upload(g.cut) : null; this.use(q); this.i1(q, 'uYuv', g.s.yuv ? 1 : 0); this.f1(q, 'uW', (g.w / total) * share); this.bind(q, 'uTex', 0, t.t[0]); this.bind(q, 'uUv', 1, t.t[1] ?? this.black); this.bind(q, 'uVv', 2, t.t[2] ?? this.black);
+        this.i1(q, 'uCut', k ? (c.cut!.keep === 'person' ? 1 : 2) : 0); this.bind(q, 'uCutT', 3, k?.t[0] ?? this.black); if (k) { const l = this.loc(q, 'uCutP'); if (l) gl.uniform3f(l, Math.max(0.02, c.cut!.soft * 0.45), c.cut!.grow * 0.45, 0); } this.draw(q, target);
+      }
       gl.disable(gl.BLEND);
     };
-    const fit = Math.min(W / sw, H / sh), fill = Math.max(W / sw, H / sh), sx = val(tf.sx, local), sy = val(tf.sy, local), x = val(tf.x, local) * W, y = val(tf.y, local) * H, r = (val(tf.rot, local) * Math.PI) / 180;
+    const fit = Math.min(W / sw, H / sh), fill = Math.max(W / sw, H / sh);
+    const main = (scale: number, target: Fbo) => { for (const f of moments) { const t = f - c.start, P = place3d(p, c, f, W, H, cam); const warp = P ? inv(f, false) : null; if (P && !warp) continue; pass(scale, val(tf.x, t) * W, val(tf.y, t) * H, (val(tf.rot, t) * Math.PI) / 180, 1, target, true, val(tf.sx, t), val(tf.sy, t), t, warp, 1 / moments.length); } };
     if (tf.fit === 'blur' && fill / fit > 1.01) {
       const bg = this.take(); this.clear(bg); pass(fill * 1.12, 0, 0, 0, 0.62, bg, false, 1, 1);
       const b = this.blurOf(bg, 80), k = this.use(this.prog('copy', () => COPY)); this.f1(k, 'uFlipY', 0); this.bind(k, 'uTex', 0, b.t); this.draw(k, dst);
-      const fg = this.take(); this.clear(fg); pass(fit, x, y, r, 1, fg, true, sx, sy);
+      const fg = this.take(); this.clear(fg); main(fit, fg);
       const out = this.take(); this.blend(out, dst, fg, 1, 'normal', null, local, null, 'none'); return out;
     }
-    pass(tf.fit === 'fill' ? fill : fit, x, y, r, 1, dst, true, sx, sy);
+    main(tf.fit === 'fill' ? fill : fit, dst);
     return dst;
+  }
+  private warp(src: Tex, inverse: M3, dst: Fbo, share: number, flip: boolean) { const q = this.use(this.prog('warp', () => WARP)); this.m3(q, 'uInv', inverse); this.f1(q, 'uW', share); this.f1(q, 'uFlipY', flip ? 1 : 0); this.bind(q, 'uTex', 0, src.t); this.draw(q, dst); }
+  private maskCv: HTMLCanvasElement | null = null;
+  /** Mask coverage as a texture, redrawn only when a mask changes or moves. */
+  private maskTex(id: string, l: Mask[], t: number): WebGLTexture {
+    const stamp = `${this.W}x${this.H}:${maskKey(l, t)}`, key = `mask~${id}:${stamp}`, e = this.tex.get(key); if (e) { e.at = ++this.tick; return e.t[0]; }
+    this.forget(`mask~${id}:`); drawMasks((this.maskCv ??= document.createElement('canvas')), l, t, this.W, this.H); return this.upload({ key, w: this.W, h: this.H, bitmap: this.maskCv }).t[0];
   }
   private blend(out: Fbo, dst: Tex, src: Tex, op: number, mode: string, c: Clip | null, local: number, matte: Tex | null, mk: Clip['matte']) {
     const q = this.use(this.prog('blend', () => BLEND));
     this.bind(q, 'uTex', 0, src.t); this.bind(q, 'uDst', 1, dst.t); this.bind(q, 'uMat', 2, matte?.t ?? this.black); this.f1(q, 'uOp', op); this.i1(q, 'uMode', Math.max(0, MODES.indexOf(mode)));
     this.i1(q, 'uMt', matte ? ['none', 'alpha', 'luma', 'alphaInv', 'lumaInv'].indexOf(mk) : 0);
-    const m = c?.mask, k = m ? Math.max(0, MASKS.indexOf(m.shape)) : 0; this.i1(q, 'uMk', k);
-    if (m && k) { this.f4(q, 'uMb', val(m.x, local), val(m.y, local), val(m.w, local), val(m.h, local)); this.f4(q, 'uMp', val(m.feather, local), val(m.expand, local), m.round, 0); this.f1(q, 'uMr', (-val(m.rot, local) * Math.PI) / 180); this.i1(q, 'uMi', m.invert ? 1 : 0); if (k === 4) { const a = new Float32Array(24); a.set(m.pts.slice(0, 24)); const l = this.loc(q, 'uPts[0]') ?? this.loc(q, 'uPts'); if (l) this.gl.uniform1fv(l, a); this.i1(q, 'uNp', Math.min(12, m.pts.length / 2)); } }
+    const l = c ? c.masks.filter((m) => m.on && m.mode !== 'none') : [];
+    if (l.length) { const t = this.maskTex(c!.id, l, local); this.use(q); this.bind(q, 'uMask', 3, t); } else this.bind(q, 'uMask', 3, this.black); this.i1(q, 'uMk', l.length ? 1 : 0);
     this.draw(q, out);
   }
 
@@ -306,12 +341,17 @@ export class Engine {
     if (opts.bypassFx) return src;
     const local = frame - c.start; let cur = src;
     const hist = (d: number, n: number) => Array.from({ length: n }, (_, i) => (c.kind === 'adjust' || c.kind === 'image' ? src : this.place(p, c, frame, Math.max(0, sec - d * (i + 1)), prov, true)));
-    for (const f of c.fx) if (active(f, local)) { const k = val(f.mix, local); for (const o of f.ops) cur = this.op(p, o, cur, k, local, frame, c, f, hist); }
+    for (const f of c.fx) if (active(f, local)) {
+      const k = val(f.mix, local), before = cur, part = f.mask ? c.masks.find((m) => m.id === f.mask) : null; for (const o of f.ops) cur = this.op(p, o, cur, k, local, frame, c, f, hist);
+      if (part && cur !== before) { const t = this.maskTex(`${c.id}/${f.id}`, [{ ...part, mode: 'add' }], local), q = this.use(this.prog('part', () => PART)), out = this.take(); this.bind(q, 'uTex', 0, cur.t); this.bind(q, 'uDst', 1, before.t); this.bind(q, 'uMask', 2, t); this.i1(q, 'uMi', f.outside ? 1 : 0); this.draw(q, out); cur = out; }
+    }
     return cur;
   }
   private layer(p: Project, c: Clip, frame: number, prov: FrameProvider, opts: RenderOpts): Tex {
     const local = frame - c.start, sec = opts.bypassFx ? local / fpsOf(p.settings.fps) : stepped(c, local / fpsOf(p.settings.fps), local);
-    return this.chain(p, c, this.place(p, c, frame, sec, prov), frame, sec, prov, opts);
+    const out = this.chain(p, c, this.place(p, c, frame, sec, prov), frame, sec, prov, opts), cam = c.pinned ? null : cameraAt(p, frame);
+    if (cam?.cam && cam.id !== c.id) { const t = frame - cam.start, ap = val(cam.cam.aperture, t); if (ap > 0) { const P = place3d(p, c, frame, this.W, this.H, cam), r = Math.min(160, Math.abs((P?.depth ?? 0) - val(cam.cam.focus, t)) * ap * 120); if (r > 0.8) { const b = this.blurOf(out, r), q = this.use(this.prog('copy', () => COPY)), o = this.take(); this.f1(q, 'uFlipY', 0); this.bind(q, 'uTex', 0, b.t); this.draw(q, o); return o; } } }
+    return out;
   }
   private transition(p: Project, r: Transition, a: Tex, b: Tex, raw: number, frame: number): Tex {
     const d = TR[r.fx]; if (!d) throw new Error(`Unknown transition "${r.fx}"`);
@@ -335,7 +375,7 @@ export class Engine {
         const la = this.composited(p, s.a!, frame, prov, opts), lb = this.composited(p, s.b!, frame, prov, opts);
         const r = this.transition(p, s.tr, la, lb, s.q!, frame), out = this.take(); this.blend(out, acc, r, 1, s.b!.blend, null, 0, null, 'none'); acc = out;
       } else {
-        const c = s.clip!; if (c.off || (opts.only && opts.only !== c.id)) continue;
+        const c = s.clip!; if (c.off || c.kind === 'null' || c.kind === 'camera' || (opts.only && opts.only !== c.id)) continue;
         const local = frame - c.start; let matte: Tex | null = null;
         if (c.matte !== 'none' && vis[i + 1]) { const u = activePair(vis[i + 1], frame)?.clip; if (u && !u.off) matte = this.layer(p, u, frame, prov, opts); skip = i + 1; }
         const src = c.kind === 'adjust' ? this.chain(p, c, acc, frame, local / fpsOf(p.settings.fps), prov, opts) : this.layer(p, c, frame, prov, opts);
@@ -350,7 +390,7 @@ export class Engine {
   /** A clip with its own mask and opacity applied, for use inside a transition. */
   private composited(p: Project, c: Clip, frame: number, prov: FrameProvider, opts: RenderOpts): Tex {
     const l = this.layer(p, c, frame, prov, opts), local = frame - c.start, op = val(c.tf.opacity, local);
-    if (op >= 1 && c.mask.shape === 'none') return l;
+    if (op >= 1 && !c.masks.some((m) => m.on && m.mode !== 'none')) return l;
     const e = this.take(), out = this.take(); this.clear(e); this.blend(out, e, l, op, 'normal', c, local, null, 'none'); return out;
   }
   present(t: Tex, x0 = 0, x1 = 1) {

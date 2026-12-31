@@ -1,11 +1,14 @@
 import { constSpeed, durFrames } from './speed';
-import { SCHEMA, TICKS, type Clip, type ClipKind, type Mask, type Media, type Project, type Rational, type TextAnim, type TextStyle, type Track, type TrackKind, type Transform } from './types';
+import { SCHEMA, TICKS, type Clip, type ClipKind, type Mask, type Media, type Project, type Rational, type ShapeData, type TextAnim, type TextStyle, type Track, type TrackKind, type Transform } from './types';
 
 let counter = 0;
 export const uid = (p = 'x') => `${p}_${Date.now().toString(36)}${(counter++).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
-export const defTransform = (): Transform => ({ x: 0, y: 0, sx: 1, sy: 1, rot: 0, opacity: 1, ax: 0, ay: 0, cl: 0, ct: 0, cr: 0, cb: 0, fit: 'fill', flipH: false, flipV: false });
-export const defMask = (): Mask => ({ shape: 'none', x: 0.5, y: 0.5, w: 0.6, h: 0.6, rot: 0, feather: 0.04, expand: 0, round: 0, invert: false, pts: [0.3, 0.3, 0.7, 0.3, 0.7, 0.7, 0.3, 0.7] });
+export const defTransform = (): Transform => ({ x: 0, y: 0, sx: 1, sy: 1, rot: 0, opacity: 1, ax: 0, ay: 0, z: 0, rx: 0, ry: 0, skew: 0, cl: 0, ct: 0, cr: 0, cb: 0, fit: 'fill', flipH: false, flipV: false });
+export const defMask = (shape: Mask['shape'] = 'rect', extra: Partial<Mask> = {}): Mask => ({ id: uid('k'), name: 'Mask', on: true, mode: 'add', shape, x: 0.5, y: 0.5, w: 0.6, h: 0.6, rot: 0, feather: 0.02, expand: 0, opacity: 1, round: 0, sides: 6, inner: 0.45, invert: false, pts: [], ...extra });
+export const defShape = (shape: ShapeData['shape'] = 'rect', extra: Partial<ShapeData> = {}): ShapeData => ({ shape, w: 0.4, h: 0.4, round: 0, sides: 6, inner: 0.45, pts: [], open: false, fill: '#ff8a4c', fillOn: true, fill2: '#7c3aed', grad: 'none', gradAngle: 90, fillAlpha: 1, stroke: 0, strokeColor: '#ffffff', dash: 0, gap: 0, cap: 'round', trimA: 0, trimB: 1, trimO: 0, copies: 1, cx: 0.12, cy: 0, crot: 0, cscale: 1, cfade: 0, radial: 0, rough: 0, roughRate: 4, twist: 0, pucker: 0, shadow: 0, glow: 0, glowColor: '#ff8a4c', ...extra });
+/** Two numbers a corner become six, with no curve. */
+export const corners = (p: number[]) => { const o: number[] = []; for (let i = 0; i + 1 < p.length; i += 2) o.push(p[i], p[i + 1], 0, 0, 0, 0); return o; };
 export const defStyle = (): TextStyle => ({
   font: 'Archivo Black', weight: 400, italic: false, size: 96, color: '#ffffff', color2: '#ffb35c', gradient: false, align: 'center', caps: false, tracking: 0, leading: 1.08, width: 0.86,
   stroke: 0, strokeColor: '#000000', shadow: 0.25, shadowColor: '#000000', shadowX: 0, shadowY: 4, glow: 0, glowColor: '#ff7a3c',
@@ -16,7 +19,7 @@ export const defTextAnim = (): TextAnim => ({ in: 'none', out: 'none', loop: 'no
 export function newClip(kind: ClipKind, name: string, start: number, dur: number, extra: Partial<Clip> = {}): Clip {
   return {
     id: uid('c'), kind, name, start, dur, srcIn: 0, srcLen: 0, speed: { points: constSpeed(1), retime: 'sample', keepPitch: true },
-    tf: defTransform(), mask: defMask(), blend: 'normal', matte: 'none', fx: [],
+    tf: defTransform(), masks: [], blend: 'normal', matte: 'none', fx: [],
     audio: { gain: 0, pan: 0, fadeIn: 0, fadeOut: 0, mute: false, fx: [] }, off: false, ...extra,
   };
 }
@@ -47,9 +50,16 @@ const MIGRATIONS: Record<number, (p: any) => void> = {
     for (const t of p.tracks ?? []) {
       t.duck ??= 0; t.solo ??= false; t.trans ??= [];
       for (const c of t.clips ?? []) {
-        c.matte ??= 'none'; c.mask ??= defMask(); c.fx ??= [];
+        c.matte ??= 'none'; c.fx ??= [];
         if (typeof c.speed === 'number') c.speed = { points: constSpeed(c.speed), retime: 'sample', keepPitch: true };
       }
+    }
+  },
+  // v2 had one mask a clip, drawn from two numbers a corner, and flat layers only.
+  2: (p) => {
+    for (const t of p.tracks ?? []) for (const c of t.clips ?? []) {
+      const m = c.mask; delete c.mask; c.tf = { ...defTransform(), ...c.tf };
+      c.masks = m && m.shape && m.shape !== 'none' ? [{ ...defMask(), ...m, id: uid('k'), name: 'Mask 1', ...(m.shape === 'polygon' ? { shape: 'path', pts: corners(m.pts ?? []) } : {}) }] : [];
     }
   },
 };
@@ -66,6 +76,7 @@ export function loadProject(json: string): Project {
 }
 export const saveProject = (p: Project) => JSON.stringify(p);
 
+const okAnim = (v: unknown): boolean => (typeof v === 'number' ? Number.isFinite(v) : typeof v === 'object' && v !== null && 'k' in v ? (v as { k: { t: number; v: number }[] }).k.length > 0 && (v as { k: { t: number; v: number }[] }).k.every((k) => Number.isFinite(k.t) && Number.isFinite(k.v)) : v !== undefined);
 /** Structural checks run after every edit; an edit that breaks one is rolled back. */
 export function validate(p: Project): string[] {
   const e: string[] = [];
@@ -86,6 +97,11 @@ export function validate(p: Project): string[] {
       num(c.srcIn, `${c.name} source in`); num(c.srcLen, `${c.name} source length`);
       if (!c.speed?.points?.length) e.push(`${c.name} has no speed data`);
       if (c.mediaId && !p.media[c.mediaId]) e.push(`${c.name} points to media that is not in the project`);
+      if (!Array.isArray(c.masks)) e.push(`${c.name} has no mask list`);
+      if (c.kind === 'shape' && !c.shape) e.push(`${c.name} has no shape`);
+      if (c.kind === 'camera' && !c.cam) e.push(`${c.name} has no camera settings`);
+      if (c.cut && !p.media[c.cut.mediaId]) e.push(`${c.name} points to a cut-out that is not in the project`);
+      for (const [k, v] of Object.entries(c.tf)) if (!okAnim(v)) e.push(`${c.name}: ${k} is not a number`);
       for (const f of c.fx) { if (!Array.isArray(f.ops) || !f.ops.length) e.push(`${c.name}: effect ${f.name} is empty`); for (const o of f.ops) for (const [k, v] of Object.entries(o.p)) if (typeof v === 'number' && !Number.isFinite(v)) e.push(`${c.name}: ${f.name}.${k} is not a number`); }
     }
     for (const r of t.trans) {
@@ -94,5 +110,7 @@ export function validate(p: Project): string[] {
       if (!(r.dur >= 2)) e.push(`transition ${r.name} is too short`);
     }
   }
+  const by = new Map(p.tracks.flatMap((t) => t.clips.map((c) => [c.id, c] as const)));
+  for (const c of by.values()) { let q = c, n = 0; while (q.parent && by.has(q.parent)) { q = by.get(q.parent)!; if (q === c || ++n > 64) { e.push(`${c.name} would follow itself`); break; } } }
   return e;
 }

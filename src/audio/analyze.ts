@@ -46,3 +46,11 @@ export function silences(b: Stereo, threshDb = -40, minSec = 0.45): [number, num
   for (let i = 0; i <= n; i++) { let m = 0; if (i < n) { for (let j = i * H; j < (i + 1) * H; j++) m += b[0][j] ** 2 + b[1][j] ** 2; m = Math.sqrt(m / (2 * H)); } const q = i < n && m < th; if (q && s < 0) s = i; if (!q && s >= 0) { const a = (s * H) / SR, z = (i * H) / SR; if (z - a >= minSec) out.push([a, z]); s = -1; } }
   return out;
 }
+/** Loudness of eight bands (bass to treble), 0..1, sampled `rate` times a second. Each band is scaled to its own loudest moment so quiet treble still moves. */
+export function bandLevels(b: Stereo, rate = 60): number[][] {
+  const n = Math.max(1, Math.floor((b[0].length / SR) * rate)), re = new Float64Array(2048), im = new Float64Array(2048), edges = [20, 60, 120, 250, 500, 1200, 2800, 6500, 16000].map((f) => Math.max(1, Math.round((f * 2048) / SR))), out: number[][] = [], top = new Array(8).fill(1e-6);
+  for (let f = 0; f < n; f++) { const c = Math.round((f * SR) / rate); for (let i = 0; i < 2048; i++) { const j = c + i - 1024; re[i] = ((b[0][j] ?? 0) + (b[1][j] ?? 0)) * 0.5 * (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / 2048)); im[i] = 0; } fft(re, im); const v = edges.slice(0, 8).map((e, k) => { let s = 0; for (let i = e; i < Math.max(e + 1, edges[k + 1]); i++) s += re[i] ** 2 + im[i] ** 2; return Math.sqrt(s); }); v.forEach((x, k) => { if (x > top[k]) top[k] = x; }); out.push(v); }
+  const loud = Math.max(...top); const res = out.map((v) => v.map((x, k) => (top[k] < loud * 1e-4 ? 0 : Math.pow(Math.min(1, x / top[k]), 0.7))));
+  // quick to rise, slower to fall
+  for (let f = 1; f < res.length; f++) for (let k = 0; k < 8; k++) res[f][k] = Math.max(res[f][k], res[f - 1][k] - 4.5 / rate); return res;
+}

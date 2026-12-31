@@ -1,8 +1,8 @@
 /** Pure timeline edits: each takes a project and returns a new one. */
-import { shiftAnim } from './anim';
+import { isKeyed, shiftAnim } from './anim';
 import { clipFromMedia, newTrack, uid } from './project';
 import { constSpeed, curve, durFrames, fpsOf, sliceCurve, srcExtent } from './speed';
-import { TICKS, type Anim, type Clip, type Media, type Project, type Rational, type Speed, type Track, type TrackKind } from './types';
+import { TICKS, type Anim, type Clip, type Mask, type Media, type Project, type Rational, type Speed, type Track, type TrackKind } from './types';
 
 export const isVisual = (c: Clip) => c.kind !== 'audio' && c.kind !== 'sfx';
 export const hasSource = (c: Clip) => c.kind === 'video' || c.kind === 'audio';
@@ -18,7 +18,9 @@ export function mapClip(p: Project, id: string, f: (c: Clip) => Clip): Project {
 }
 
 /** Sort clips, drop transitions that lost their cut and shorten those that no longer fit. */
-export function tidy(p: Project): Project {
+export function tidy(p0: Project): Project {
+  let p = p0;
+  if (p.tracks.some((t) => t.clips.some((c) => c.parent))) { const ids = new Set(p.tracks.flatMap((t) => t.clips.map((c) => c.id))); if (p.tracks.some((t) => t.clips.some((c) => c.parent && !ids.has(c.parent)))) p = { ...p, tracks: p.tracks.map((t) => ({ ...t, clips: t.clips.map((c) => (c.parent && !ids.has(c.parent) ? { ...c, parent: undefined } : c)) })) }; }
   return {
     ...p, tracks: p.tracks.map((t) => {
       const clips = t.clips.every((c, i) => !i || t.clips[i - 1].start <= c.start) ? t.clips : [...t.clips].sort((a, b) => a.start - b.start);
@@ -88,10 +90,12 @@ const cutFx = (c: Clip, a: number, b: number): Clip['fx'] => c.fx.flatMap((f) =>
   return [{ ...f, id: uid('f'), at, dur: f.dur ? Math.min(e, b) - a - at : 0, mix: shiftAnim(f.mix, -a), ops: f.ops.map((o) => ({ fx: o.fx, p: Object.fromEntries(Object.entries(o.p).map(([k, v]) => [k, typeof v === 'object' && !Array.isArray(v) ? shiftAnim(v, -a) : v])) })) }];
 });
 const shiftAll = <T extends object>(o: T, by: number): T => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v && typeof v === 'object' && !Array.isArray(v) && 'k' in v ? shiftAnim(v as Anim, by) : v])) as T;
+const shiftMask = (m: Mask, by: number): Mask => ({ ...shiftAll(m, by), ...(m.path ? { path: m.path.map((k) => ({ ...k, t: k.t + by })) } : {}) });
+const shiftMore = (c: Clip, by: number): Partial<Clip> => ({ ...(c.shape ? { shape: shiftAll(c.shape, by) } : {}), ...(c.cam ? { cam: shiftAll(c.cam, by) } : {}) });
 
 /** The part of a clip between local frames a and b, keeping speed curve, keyframes and effect ranges in place. */
 export function slice(c: Clip, a: number, b: number, fps: Rational, id = uid('c')): Clip {
-  const out: Clip = { ...c, id, start: c.start + a, dur: b - a, fx: cutFx(c, a, b), tf: shiftAll(c.tf, -a), mask: shiftAll(c.mask, -a),
+  const out: Clip = { ...c, id, start: c.start + a, dur: b - a, fx: cutFx(c, a, b), tf: shiftAll(c.tf, -a), masks: c.masks.map((m) => shiftMask(m, -a)), ...shiftMore(c, -a),
     audio: { ...shiftAll(c.audio, -a), fadeIn: a > 0 ? 0 : Math.min(c.audio.fadeIn, b - a), fadeOut: b < c.dur ? 0 : Math.min(c.audio.fadeOut, b - a) } };
   if (hasSource(c)) {
     const [lo, hi] = srcExtent(c, a, b, fps);
@@ -168,7 +172,7 @@ export function trim(p: Project, id: string, edge: 'in' | 'out', by: number, rip
   if (a >= 0 && b <= c.dur) n = slice(c, a, b, fps, c.id);
   else {
     const flat = curve(c.speed.points).flat;
-    n = { ...c, start: c.start + a, dur: b - a, tf: shiftAll(c.tf, -a), mask: shiftAll(c.mask, -a), audio: shiftAll(c.audio, -a), fx: a ? c.fx.map((x) => ({ ...x, at: x.dur ? x.at - a : x.at })) : c.fx };
+    n = { ...c, start: c.start + a, dur: b - a, tf: shiftAll(c.tf, -a), masks: c.masks.map((m) => shiftMask(m, -a)), ...shiftMore(c, -a), audio: shiftAll(c.audio, -a), fx: a ? c.fx.map((x) => ({ ...x, at: x.dur ? x.at - a : x.at })) : c.fx };
     if (hasSource(c) && flat !== null && flat !== 0) { const [lo, hi] = srcExtent(c, a, b, fps); n.srcIn = Math.max(0, lo); n.srcLen = hi - n.srcIn; }
     else if (hasSource(c) && flat === null) n.srcLen = Math.round((c.srcLen * n.dur) / c.dur);
   }
@@ -290,7 +294,7 @@ export function paste(p: Project, data: { clips: Clip[]; media: Record<string, M
 export function setFps(p: Project, fps: Rational): Project {
   const k = fpsOf(fps) / fpsOf(p.settings.fps);
   if (k === 1) return p;
-  const an = (a: Anim): Anim => (typeof a === 'number' ? a : { k: a.k.map((x) => ({ ...x, t: Math.round(x.t * k) })).filter((x, i, l) => !i || x.t !== l[i - 1].t) });
+  const an = (a: Anim): Anim => (typeof a === 'number' ? a : { k: isKeyed(a) ? a.k.map((x) => ({ ...x, t: Math.round(x.t * k) })).filter((x, i, l) => !i || x.t !== l[i - 1].t) : a.k, ...(a.x ? { x: a.x.map((m) => ({ ...m, f: m.f * k, o: m.o * k })) } : {}) });
   const all = <T extends object>(o: T): T => Object.fromEntries(Object.entries(o).map(([key, v]) => [key, v && typeof v === 'object' && !Array.isArray(v) && 'k' in v ? an(v as Anim) : v])) as T;
   return tidy({
     ...p, settings: { ...p.settings, fps }, markers: p.markers.map((m) => ({ ...m, t: Math.round(m.t * k) })), inOut: p.inOut ? [Math.round(p.inOut[0] * k), Math.round(p.inOut[1] * k)] : null,
@@ -298,7 +302,7 @@ export function setFps(p: Project, fps: Rational): Project {
       ...t, trans: t.trans.map((r) => ({ ...r, dur: Math.max(2, Math.round(r.dur * k)) })),
       clips: t.clips.map((c) => {
         const start = Math.round(c.start * k), end = Math.max(start + 1, Math.round((c.start + c.dur) * k));
-        return { ...c, start, dur: end - start, tf: all(c.tf), mask: all(c.mask), audio: { ...all(c.audio), fadeIn: Math.round(c.audio.fadeIn * k), fadeOut: Math.round(c.audio.fadeOut * k) },
+        return { ...c, start, dur: end - start, tf: all(c.tf), masks: c.masks.map((m) => ({ ...all(m), ...(m.path ? { path: m.path.map((q) => ({ ...q, t: Math.round(q.t * k) })) } : {}) })), ...(c.shape ? { shape: all(c.shape) } : {}), ...(c.cam ? { cam: all(c.cam) } : {}), audio: { ...all(c.audio), fadeIn: Math.round(c.audio.fadeIn * k), fadeOut: Math.round(c.audio.fadeOut * k) },
           fx: c.fx.map((f) => ({ ...f, at: Math.round(f.at * k), dur: Math.round(f.dur * k), mix: an(f.mix), ops: f.ops.map((o) => ({ ...o, p: all(o.p) })) })) };
       }),
     })),

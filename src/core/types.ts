@@ -2,14 +2,16 @@
 
 /** 705,600,000 ticks per second divides exactly by 24/25/30/50/60/90/120 fps, their 1000/1001 versions, 44.1k and 48k. */
 export const TICKS = 705_600_000;
-export const SCHEMA = 2;
+export const SCHEMA = 3;
 
 export type Rational = { n: number; d: number };
 export type EaseName = 'linear' | 'in' | 'out' | 'inOut' | 'hold' | 'expoIn' | 'expoOut' | 'expoInOut' | 'backOut' | 'backIn' | 'bounceOut' | 'elasticOut';
 export type Ease = EaseName | [number, number, number, number];
 /** `t` is in frames from the clip start. `e` shapes the segment that starts at this key. */
 export type Key = { t: number; v: number; e: Ease };
-export type Anim = number | { k: Key[] };
+/** Movement added on top of keyframes: `f` frames a second, `o` frames already elapsed at the clip start. */
+export type Mod = { m: string; p: Record<string, number>; f: number; o: number; off?: boolean };
+export type Anim = number | { k: Key[]; x?: Mod[] };
 export type ParamValue = Anim | string | number[];
 
 export type Op = { fx: string; p: Record<string, ParamValue> };
@@ -20,18 +22,28 @@ export type FxInst = {
   /** Range inside the clip in frames. dur 0 = until the clip ends. */
   at: number; dur: number;
   ops: Op[];
+  /** Limit the effect to one of the clip's masks, or to everything outside it. */
+  mask?: string; outside?: boolean;
 };
 export type AudioFx = { id: string; presetId?: string; name: string; on: boolean; mix: number; chain: { node: string; p: Record<string, number> }[] };
 
 export type SpeedPoint = { t: number; v: number; e: Ease };
 export type Speed = { points: SpeedPoint[]; retime: 'sample' | 'blend' | 'flow'; keepPitch: boolean; presetId?: string; name?: string };
 
-export type MaskShape = 'none' | 'rect' | 'ellipse' | 'linear' | 'polygon' | 'heart' | 'star';
-export type Mask = { shape: MaskShape; x: Anim; y: Anim; w: Anim; h: Anim; rot: Anim; feather: Anim; expand: Anim; round: number; invert: boolean; pts: number[] };
+/** Outlines shared by masks and shape layers. */
+export type Outline = 'rect' | 'ellipse' | 'linear' | 'band' | 'polygon' | 'star' | 'heart' | 'drop' | 'cross' | 'arrow' | 'chevron' | 'bubble' | 'cloud' | 'burst' | 'gear' | 'crescent' | 'leaf' | 'blob' | 'bolt' | 'ring' | 'pie' | 'tri' | 'para' | 'trapezoid' | 'line' | 'wave' | 'spiral' | 'path';
+export type MaskMode = 'add' | 'subtract' | 'intersect' | 'difference' | 'none';
+/** Corner points of a drawn path, six numbers each: x, y, incoming handle, outgoing handle, as fractions of the frame. */
+export type PathKey = { t: number; pts: number[]; e: Ease };
+export type Mask = {
+  id: string; name: string; on: boolean; mode: MaskMode; shape: Outline;
+  x: Anim; y: Anim; w: Anim; h: Anim; rot: Anim; feather: Anim; expand: Anim; opacity: Anim;
+  round: number; sides: number; inner: number; invert: boolean; pts: number[]; open?: boolean; path?: PathKey[];
+};
 
 export type BlendMode = 'normal' | 'multiply' | 'screen' | 'overlay' | 'softlight' | 'hardlight' | 'add' | 'subtract' | 'difference' | 'exclusion' | 'darken' | 'lighten' | 'dodge' | 'burn' | 'hue' | 'saturation' | 'color' | 'luminosity';
 
-export type Transform = { x: Anim; y: Anim; sx: Anim; sy: Anim; rot: Anim; opacity: Anim; ax: Anim; ay: Anim; cl: Anim; ct: Anim; cr: Anim; cb: Anim; fit: 'fit' | 'fill' | 'blur'; flipH: boolean; flipV: boolean };
+export type Transform = { x: Anim; y: Anim; sx: Anim; sy: Anim; rot: Anim; opacity: Anim; ax: Anim; ay: Anim; /** depth (frame widths, away from the viewer), tilt and skew in degrees */ z: Anim; rx: Anim; ry: Anim; skew: Anim; cl: Anim; ct: Anim; cr: Anim; cb: Anim; fit: 'fit' | 'fill' | 'blur'; flipH: boolean; flipV: boolean };
 
 export type TextUnit = 'char' | 'word' | 'line' | 'all';
 export type TextStyle = {
@@ -39,7 +51,7 @@ export type TextStyle = {
   align: 'left' | 'center' | 'right'; caps: boolean; tracking: number; leading: number; width: number;
   stroke: number; strokeColor: string; shadow: number; shadowColor: string; shadowX: number; shadowY: number;
   glow: number; glowColor: string; box: 'none' | 'block' | 'line' | 'pill' | 'underline' | 'bar' | 'frame' | 'bubble' | 'marker'; boxColor: string; boxPad: number; boxRadius: number; boxAlpha: number;
-  accent: string; accentWord: number; depth: number; depthColor: string;
+  accent: string; accentWord: number; depth: number; depthColor: string; /** outline only, see-through inside */ hollow?: boolean;
 };
 export type TextAnim = {
   /** Named motions, see gl/text.ts */
@@ -49,17 +61,33 @@ export type TextAnim = {
 };
 export type TextData = { text: string; style: TextStyle; anim: TextAnim; presetId?: string };
 
-export type ClipKind = 'video' | 'image' | 'audio' | 'text' | 'adjust' | 'sfx' | 'color';
+/** A drawn shape. Sizes are fractions of the frame's short side, line widths are points (1/1080 of it). */
+export type ShapeData = {
+  shape: Outline; w: Anim; h: Anim; round: number; sides: number; inner: number; pts: number[]; open: boolean;
+  fill: string; fillOn: boolean; fill2: string; grad: 'none' | 'linear' | 'radial'; gradAngle: number; fillAlpha: number;
+  stroke: Anim; strokeColor: string; dash: number; gap: number; cap: 'butt' | 'round';
+  trimA: Anim; trimB: Anim; trimO: Anim; copies: number; cx: Anim; cy: Anim; crot: Anim; cscale: Anim; cfade: number; radial: Anim; rough: Anim; roughRate: number; twist: Anim; pucker: Anim;
+  shadow: number; glow: number; glowColor: string;
+};
+export type Cam = { zoom: Anim; focus: Anim; aperture: Anim };
+/** Person cut-out: a grey video of the same frames, white where the person is. `from` is the source frame of its first picture. */
+export type Cut = { mediaId: string; from: number; keep: 'person' | 'background'; grow: number; soft: number };
+
+export type ClipKind = 'video' | 'image' | 'audio' | 'text' | 'adjust' | 'sfx' | 'color' | 'shape' | 'null' | 'camera';
 export type Clip = {
   id: string; kind: ClipKind; name: string; mediaId?: string;
   start: number; dur: number;
   srcIn: number; srcLen: number;
   speed: Speed; flowMediaId?: string;
-  tf: Transform; mask: Mask; blend: BlendMode; matte: 'none' | 'alpha' | 'luma' | 'alphaInv' | 'lumaInv';
+  tf: Transform; masks: Mask[]; blend: BlendMode; matte: 'none' | 'alpha' | 'luma' | 'alphaInv' | 'lumaInv';
   fx: FxInst[];
   audio: { gain: Anim; pan: Anim; fadeIn: number; fadeOut: number; mute: boolean; fx: AudioFx[] };
   text?: TextData; sfx?: { type: string; p: Record<string, number>; seed: number };
   color?: string; off: boolean; group?: string;
+  shape?: ShapeData; cam?: Cam; cut?: Cut;
+  /** Clip whose movement this one follows. */ parent?: string;
+  /** Smear movement between frames, like a real shutter. */ mblur?: boolean;
+  /** Stay fixed to the screen when a camera moves. */ pinned?: boolean;
 };
 export type Transition = { id: string; presetId?: string; name: string; a: string; b: string; dur: number; ease: Ease; mix: number; fx: string; p: Record<string, ParamValue>; audioFade: boolean };
 export type TrackKind = 'video' | 'text' | 'audio';

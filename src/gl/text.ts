@@ -214,6 +214,7 @@ export function drawText(cv: HTMLCanvasElement, clip: Clip, frame: number, fps: 
     if (s.glow > 0) { g.shadowColor = s.glowColor; g.shadowBlur = s.glow * em * 0.9; g.fillStyle = s.glowColor; g.fillText(str, px + ox, py); g.shadowBlur = s.glow * em * 0.35; g.fillText(str, px + ox, py); g.shadowBlur = 0; g.shadowColor = 'transparent'; }
     else if (s.shadow > 0) { g.shadowColor = rgba(s.shadowColor, 0.75); g.shadowBlur = s.shadow * em * 0.5; g.shadowOffsetX = s.shadowX * pt; g.shadowOffsetY = s.shadowY * pt; }
     if (s.stroke > 0) { g.lineWidth = s.stroke * 2 * pt; g.strokeStyle = s.strokeColor; g.strokeText(str, px + ox, py); g.shadowColor = 'transparent'; g.shadowBlur = 0; g.shadowOffsetX = g.shadowOffsetY = 0; }
+    if (s.hollow) { g.globalCompositeOperation = 'destination-out'; g.fillStyle = '#000'; g.fillText(str, px + ox, py); g.restore(); continue; }
     if (m.rgb > 0) { g.globalCompositeOperation = 'lighter'; const e = m.rgb * em; g.fillStyle = '#ff0040'; g.fillText(str, px + ox - e, py); g.fillStyle = '#00ff70'; g.fillText(str, px + ox, py); g.fillStyle = '#2050ff'; g.fillText(str, px + ox + e, py); g.globalCompositeOperation = 'source-over'; }
     else {
       g.fillStyle = grad && color === s.color ? grad : color;
@@ -231,4 +232,10 @@ export function isStill(clip: Clip): boolean {
 export function textBounds(g: C2D, clip: Clip, W: number, H: number): { w: number; h: number } {
   const s = clip.text!.style, em = (s.size * Math.min(W, H)) / 1080, L = layout(g, clip.text!.text || ' ', s, em, s.width * W);
   return { w: (L.w + em * 0.4) / W, h: L.h / H };
+}
+
+/** Where each word or line of a title sits, as offsets from its centre in frame fractions, before the clip's own scale. */
+export function pieces(clip: Clip, W: number, H: number, by: 'word' | 'line'): { s: string; x: number; y: number }[] {
+  const g = document.createElement('canvas').getContext('2d')!, d = clip.text as TextData, em = (d.style.size * Math.min(W, H)) / 1080, L = layout(g, d.text, d.style, em, d.style.width * W, 0.24), line = new Map<number, typeof L.words>(); if (by === 'word') return L.words.map((w) => ({ s: w.text, x: (w.x + w.w / 2) / W, y: (w.y - em * 0.36) / H })); for (const w of L.words) line.set(w.line, [...(line.get(w.line) ?? []), w]);
+  return [...line.values()].map((l) => ({ s: l.map((w) => w.text).join(' '), x: (l[0].x + l[l.length - 1].x + l[l.length - 1].w) / 2 / W, y: (l[0].y - em * 0.36) / H }));
 }
