@@ -1,5 +1,6 @@
 /** Canvas drawing for shape layers and masks. Both use the outlines in core/paths, so a mask and a shape of the same kind match exactly. */
 import { val } from '../core/anim';
+import { at3, type M3 } from '../core/matrix';
 import { deform, drawn, outline, pathAt, trimPath, type Contour } from '../core/paths';
 import type { Clip, Mask, ShapeData } from '../core/types';
 
@@ -7,8 +8,9 @@ const rgba = (h: string, a: number) => { const n = parseInt(h.slice(1), 16); ret
 const trace = (cs: Contour[], sx: number, sy: number): Path2D => { const p = new Path2D(); for (const c of cs) { p.moveTo(c.p[0] * sx, c.p[1] * sy); for (let i = 2; i < c.p.length; i += 2) p.lineTo(c.p[i] * sx, c.p[i + 1] * sy); if (c.closed) p.closePath(); } return p; };
 export function sizeCanvas(cv: HTMLCanvasElement, W: number, H: number): CanvasRenderingContext2D { const g = cv.getContext('2d')!; if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; } else { g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.filter = 'none'; g.clearRect(0, 0, W, H); } return g; }
 
-/** Contours of a mask in frame pixels. */
-export function maskContours(m: Mask, t: number, W: number, H: number): Contour[] {
+/** Contours of a mask in frame pixels. `at` places masks that move with their clip. */
+export function maskContours(m: Mask, t: number, W: number, H: number, at: M3 | null = null): Contour[] { const l = own(m, t, W, H); return at && m.stick ? l.map((c) => { const p = new Array(c.p.length); for (let i = 0; i < c.p.length; i += 2) { const [x, y] = at3(at, c.p[i] - W / 2, c.p[i + 1] - H / 2); p[i] = x + W / 2; p[i + 1] = y + H / 2; } return { p, closed: c.closed }; }) : l; }
+function own(m: Mask, t: number, W: number, H: number): Contour[] {
   if (m.shape === 'path') return drawn(pathAt(m.path, m.pts, t), !m.open).map((c) => ({ ...c, p: c.p.map((v, i) => v * (i % 2 ? H : W)) }));
   const w = (val(m.w, t) * W) / 2, h = (val(m.h, t) * H) / 2, a = (val(m.rot, t) * Math.PI) / 180, k = Math.cos(a), s = Math.sin(a), x = val(m.x, t) * W, y = val(m.y, t) * H, S = Math.min(W, H);
   const ux = m.shape === 'linear' || m.shape === 'band' ? S / 2 : w, uy = m.shape === 'linear' ? S / 2 : h;
@@ -16,20 +18,20 @@ export function maskContours(m: Mask, t: number, W: number, H: number): Contour[
 }
 let scratch: HTMLCanvasElement | null = null, big: HTMLCanvasElement | null = null;
 /** One mask's coverage, white with alpha. Feathering is a blur, so an edge at the frame border needs room outside the frame. */
-function one(cv: HTMLCanvasElement, m: Mask, t: number, W: number, H: number) {
+function one(cv: HTMLCanvasElement, m: Mask, t: number, W: number, H: number, at: M3 | null) {
   const S = Math.min(W, H), fe = Math.max(0, val(m.feather, t)) * S * 0.5, ex = val(m.expand, t) * S, pad = fe > 0.4 ? Math.ceil(fe * 2.6) : 0, g = sizeCanvas(cv, W, H), work = pad ? (big ??= document.createElement('canvas')) : cv, q = pad ? sizeCanvas(work, W + pad * 2, H + pad * 2) : g;
-  if (pad) q.translate(pad, pad); const path = trace(maskContours(m, t, W, H), 1, 1); q.fillStyle = '#fff'; q.strokeStyle = '#fff'; q.lineJoin = 'round'; q.fill(path, 'evenodd');
+  if (pad) q.translate(pad, pad); const path = trace(maskContours(m, t, W, H, at), 1, 1); q.fillStyle = '#fff'; q.strokeStyle = '#fff'; q.lineJoin = 'round'; q.fill(path, 'evenodd');
   if (Math.abs(ex) > 0.3) { q.lineWidth = Math.abs(ex) * 2; if (ex < 0) q.globalCompositeOperation = 'destination-out'; q.stroke(path); q.globalCompositeOperation = 'source-over'; }
   if (m.invert) { q.globalCompositeOperation = 'source-out'; q.fillRect(-pad, -pad, W + pad * 2, H + pad * 2); q.globalCompositeOperation = 'source-over'; }
   if (pad) { g.filter = `blur(${fe}px)`; g.drawImage(work, -pad, -pad); g.filter = 'none'; }
 }
 const moving = (m: Mask) => !!m.path?.length || [m.x, m.y, m.w, m.h, m.rot, m.feather, m.expand, m.opacity].some((v) => typeof v !== 'number');
-export const maskKey = (l: Mask[], t: number) => JSON.stringify([l, l.some(moving) ? t : 0]);
+export const maskKey = (l: Mask[], t: number, at: M3 | null) => JSON.stringify([l, l.some(moving) ? t : 0, l.some((m) => m.stick) ? at : 0]);
 /** All of a clip's masks combined, or a single one for an effect that is limited to it. */
-export function drawMasks(cv: HTMLCanvasElement, l: Mask[], t: number, W: number, H: number) {
+export function drawMasks(cv: HTMLCanvasElement, l: Mask[], t: number, W: number, H: number, at: M3 | null = null) {
   const g = sizeCanvas(cv, W, H), s = (scratch ??= document.createElement('canvas')); let first = true;
   for (const m of l) {
-    one(s, m, t, W, H); const op = Math.max(0, Math.min(1, val(m.opacity, t)));
+    one(s, m, t, W, H, at); const op = Math.max(0, Math.min(1, val(m.opacity, t)));
     if (first && (m.mode === 'subtract' || m.mode === 'intersect')) { g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); } first = false;
     if (m.mode === 'intersect' && op < 1) { const x = s.getContext('2d')!; x.globalCompositeOperation = 'destination-over'; x.globalAlpha = 1 - op; x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over'; }
     g.globalCompositeOperation = m.mode === 'subtract' ? 'destination-out' : m.mode === 'intersect' ? 'destination-in' : m.mode === 'difference' ? 'xor' : 'source-over'; g.globalAlpha = m.mode === 'intersect' ? 1 : op; g.drawImage(s, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';

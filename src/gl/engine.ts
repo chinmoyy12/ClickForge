@@ -1,6 +1,6 @@
 /** The one render path. Live preview, thumbnails and export all call Engine.render() with the same project and frame number. */
 import { ease, isAnim, val } from '../core/anim';
-import { cameraAt, flat, inv3, mul3, place3d, type M3 } from '../core/matrix';
+import { cameraAt, flat, inv3, layerMatrix, mul3, place3d, type M3 } from '../core/matrix';
 import { curve as speedCurve, fpsOf, speedNow, srcTime } from '../core/speed';
 import type { Clip, FxInst, Mask, Media, Op, Project, Track, Transition } from '../core/types';
 import { FX } from './fx';
@@ -301,16 +301,16 @@ export class Engine {
   private warp(src: Tex, inverse: M3, dst: Fbo, share: number, flip: boolean) { const q = this.use(this.prog('warp', () => WARP)); this.m3(q, 'uInv', inverse); this.f1(q, 'uW', share); this.f1(q, 'uFlipY', flip ? 1 : 0); this.bind(q, 'uTex', 0, src.t); this.draw(q, dst); }
   private maskCv: HTMLCanvasElement | null = null;
   /** Mask coverage as a texture, redrawn only when a mask changes or moves. */
-  private maskTex(id: string, l: Mask[], t: number): WebGLTexture {
-    const stamp = `${this.W}x${this.H}:${maskKey(l, t)}`, key = `mask~${id}:${stamp}`, e = this.tex.get(key); if (e) { e.at = ++this.tick; return e.t[0]; }
-    this.forget(`mask~${id}:`); drawMasks((this.maskCv ??= document.createElement('canvas')), l, t, this.W, this.H); return this.upload({ key, w: this.W, h: this.H, bitmap: this.maskCv }).t[0];
+  private maskTex(id: string, l: Mask[], t: number, at: M3 | null): WebGLTexture {
+    const stamp = `${this.W}x${this.H}:${maskKey(l, t, at)}`, key = `mask~${id}:${stamp}`, e = this.tex.get(key); if (e) { e.at = ++this.tick; return e.t[0]; }
+    this.forget(`mask~${id}:`); drawMasks((this.maskCv ??= document.createElement('canvas')), l, t, this.W, this.H, at); return this.upload({ key, w: this.W, h: this.H, bitmap: this.maskCv }).t[0];
   }
-  private blend(out: Fbo, dst: Tex, src: Tex, op: number, mode: string, c: Clip | null, local: number, matte: Tex | null, mk: Clip['matte']) {
+  private blend(out: Fbo, dst: Tex, src: Tex, op: number, mode: string, c: Clip | null, local: number, matte: Tex | null, mk: Clip['matte'], at: M3 | null = null) {
     const q = this.use(this.prog('blend', () => BLEND));
     this.bind(q, 'uTex', 0, src.t); this.bind(q, 'uDst', 1, dst.t); this.bind(q, 'uMat', 2, matte?.t ?? this.black); this.f1(q, 'uOp', op); this.i1(q, 'uMode', Math.max(0, MODES.indexOf(mode)));
     this.i1(q, 'uMt', matte ? ['none', 'alpha', 'luma', 'alphaInv', 'lumaInv'].indexOf(mk) : 0);
     const l = c ? c.masks.filter((m) => m.on && m.mode !== 'none') : [];
-    if (l.length) { const t = this.maskTex(c!.id, l, local); this.use(q); this.bind(q, 'uMask', 3, t); } else this.bind(q, 'uMask', 3, this.black); this.i1(q, 'uMk', l.length ? 1 : 0);
+    if (l.length) { const t = this.maskTex(c!.id, l, local, at); this.use(q); this.bind(q, 'uMask', 3, t); } else this.bind(q, 'uMask', 3, this.black); this.i1(q, 'uMk', l.length ? 1 : 0);
     this.draw(q, out);
   }
 
@@ -343,7 +343,7 @@ export class Engine {
     const hist = (d: number, n: number) => Array.from({ length: n }, (_, i) => (c.kind === 'adjust' || c.kind === 'image' ? src : this.place(p, c, frame, Math.max(0, sec - d * (i + 1)), prov, true)));
     for (const f of c.fx) if (active(f, local)) {
       const k = val(f.mix, local), before = cur, part = f.mask ? c.masks.find((m) => m.id === f.mask) : null; for (const o of f.ops) cur = this.op(p, o, cur, k, local, frame, c, f, hist);
-      if (part && cur !== before) { const t = this.maskTex(`${c.id}/${f.id}`, [{ ...part, mode: 'add' }], local), q = this.use(this.prog('part', () => PART)), out = this.take(); this.bind(q, 'uTex', 0, cur.t); this.bind(q, 'uDst', 1, before.t); this.bind(q, 'uMask', 2, t); this.i1(q, 'uMi', f.outside ? 1 : 0); this.draw(q, out); cur = out; }
+      if (part && cur !== before) { const t = this.maskTex(`${c.id}/${f.id}`, [{ ...part, mode: 'add' }], local, layerMatrix(p, c, frame, this.W, this.H)), q = this.use(this.prog('part', () => PART)), out = this.take(); this.bind(q, 'uTex', 0, cur.t); this.bind(q, 'uDst', 1, before.t); this.bind(q, 'uMask', 2, t); this.i1(q, 'uMi', f.outside ? 1 : 0); this.draw(q, out); cur = out; }
     }
     return cur;
   }
@@ -380,7 +380,7 @@ export class Engine {
         if (c.matte !== 'none' && vis[i + 1]) { const u = activePair(vis[i + 1], frame)?.clip; if (u && !u.off) matte = this.layer(p, u, frame, prov, opts); skip = i + 1; }
         const src = c.kind === 'adjust' ? this.chain(p, c, acc, frame, local / fpsOf(p.settings.fps), prov, opts) : this.layer(p, c, frame, prov, opts);
         if (c.kind === 'adjust' && src === acc) continue;
-        const out = this.take(); this.blend(out, acc, src, val(c.tf.opacity, local), c.blend, c, local, matte, c.matte); acc = out;
+        const out = this.take(); this.blend(out, acc, src, val(c.tf.opacity, local), c.blend, c, local, matte, c.matte, c.masks.length ? layerMatrix(p, c, frame, this.W, this.H) : null); acc = out;
       }
       // keep the running composite in slot 0 so the pool stays small
       if (acc !== keep) { const at = this.pool.indexOf(acc), k = this.pool.indexOf(keep); this.pool[k] = acc; this.pool[at] = keep; this.used = Math.max(k + 1, Math.min(this.used, mark)); }
@@ -391,7 +391,7 @@ export class Engine {
   private composited(p: Project, c: Clip, frame: number, prov: FrameProvider, opts: RenderOpts): Tex {
     const l = this.layer(p, c, frame, prov, opts), local = frame - c.start, op = val(c.tf.opacity, local);
     if (op >= 1 && !c.masks.some((m) => m.on && m.mode !== 'none')) return l;
-    const e = this.take(), out = this.take(); this.clear(e); this.blend(out, e, l, op, 'normal', c, local, null, 'none'); return out;
+    const e = this.take(), out = this.take(); this.clear(e); this.blend(out, e, l, op, 'normal', c, local, null, 'none', layerMatrix(p, c, frame, this.W, this.H)); return out;
   }
   present(t: Tex, x0 = 0, x1 = 1) {
     const gl = this.gl, q = this.use(this.prog('copy', () => COPY)); this.f1(q, 'uFlipY', 0); this.bind(q, 'uTex', 0, t.t);

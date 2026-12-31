@@ -5,7 +5,7 @@ let counter = 0;
 export const uid = (p = 'x') => `${p}_${Date.now().toString(36)}${(counter++).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 export const defTransform = (): Transform => ({ x: 0, y: 0, sx: 1, sy: 1, rot: 0, opacity: 1, ax: 0, ay: 0, z: 0, rx: 0, ry: 0, skew: 0, cl: 0, ct: 0, cr: 0, cb: 0, fit: 'fill', flipH: false, flipV: false });
-export const defMask = (shape: Mask['shape'] = 'rect', extra: Partial<Mask> = {}): Mask => ({ id: uid('k'), name: 'Mask', on: true, mode: 'add', shape, x: 0.5, y: 0.5, w: 0.6, h: 0.6, rot: 0, feather: 0.02, expand: 0, opacity: 1, round: 0, sides: 6, inner: 0.45, invert: false, pts: [], ...extra });
+export const defMask = (shape: Mask['shape'] = 'rect', extra: Partial<Mask> = {}): Mask => ({ id: uid('k'), name: 'Mask', on: true, mode: 'add', shape, x: 0.5, y: 0.5, w: 0.6, h: 0.6, rot: 0, feather: 0.02, expand: 0, opacity: 1, round: 0, sides: 6, inner: 0.45, invert: false, pts: [], stick: true, ...extra });
 export const defShape = (shape: ShapeData['shape'] = 'rect', extra: Partial<ShapeData> = {}): ShapeData => ({ shape, w: 0.4, h: 0.4, round: 0, sides: 6, inner: 0.45, pts: [], open: false, fill: '#ff8a4c', fillOn: true, fill2: '#7c3aed', grad: 'none', gradAngle: 90, fillAlpha: 1, stroke: 0, strokeColor: '#ffffff', dash: 0, gap: 0, cap: 'round', trimA: 0, trimB: 1, trimO: 0, copies: 1, cx: 0.12, cy: 0, crot: 0, cscale: 1, cfade: 0, radial: 0, rough: 0, roughRate: 4, twist: 0, pucker: 0, shadow: 0, glow: 0, glowColor: '#ff8a4c', ...extra });
 /** Two numbers a corner become six, with no curve. */
 export const corners = (p: number[]) => { const o: number[] = []; for (let i = 0; i + 1 < p.length; i += 2) o.push(p[i], p[i + 1], 0, 0, 0, 0); return o; };
@@ -59,7 +59,7 @@ const MIGRATIONS: Record<number, (p: any) => void> = {
   2: (p) => {
     for (const t of p.tracks ?? []) for (const c of t.clips ?? []) {
       const m = c.mask; delete c.mask; c.tf = { ...defTransform(), ...c.tf };
-      c.masks = m && m.shape && m.shape !== 'none' ? [{ ...defMask(), ...m, id: uid('k'), name: 'Mask 1', ...(m.shape === 'polygon' ? { shape: 'path', pts: corners(m.pts ?? []) } : {}) }] : [];
+      c.masks = m && m.shape && m.shape !== 'none' ? [{ ...defMask(), ...m, id: uid('k'), name: 'Mask 1', stick: false, ...(m.shape === 'polygon' ? { shape: 'path', pts: corners(m.pts ?? []) } : {}) }] : [];
     }
   },
 };

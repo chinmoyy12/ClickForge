@@ -46,6 +46,11 @@ export function place3d(p: Project, c: Clip, frame: number, W: number, H: number
 export function flat(c: Clip, t: number, W: number, H: number): M3 { const a = rad(val(c.tf.rot, t)), k = Math.cos(a), s = Math.sin(a); return [k, -s, val(c.tf.x, t) * W, s, k, val(c.tf.y, t) * H, 0, 0, 1]; }
 /** Size of a media picture before its scale, in frame pixels. */
 export function baseSize(c: Clip, mw: number, mh: number, W: number, H: number): [number, number] { const k = c.tf.fit === 'fill' ? Math.max(W / mw, H / mh) : Math.min(W / mw, H / mh); return [mw * k, mh * k]; }
+/** Where the frame of an unmoved clip ends up once the clip is placed: centred frame pixels in, centred frame pixels out. Masks that move with their clip use this. */
+export function layerMatrix(p: Project, c: Clip, frame: number, W = p.settings.w, H = p.settings.h): M3 | null {
+  const m = c.mediaId ? p.media[c.mediaId] : null; if (!m?.w && c.kind !== 'text' && c.kind !== 'shape') return null; const t = frame - c.start, P = place3d(p, c, frame, W, H), sx = val(c.tf.sx, t), sy = val(c.tf.sy, t), ax = val(c.tf.ax, t), ay = val(c.tf.ay, t); if (!P && sx === 1 && sy === 1 && !ax && !ay && !val(c.tf.x, t) && !val(c.tf.y, t) && !val(c.tf.rot, t)) return null;
+  const [bw, bh] = m?.w ? baseSize(c, m.w, m.h, W, H) : [W * sx, H * sy]; return mul3(P ? P.h : flat(c, t, W, H), [sx, 0, -ax * bw, 0, sy, -ay * bh, 0, 0, 1]);
+}
 /** A point inside a clip's picture (0..1) to a point in the frame (0..1). */
 export function toFrame(p: Project, c: Clip, frame: number, u: number, v: number, mw: number, mh: number): [number, number] {
   const { w: W, h: H } = p.settings, t = frame - c.start, [bw, bh] = baseSize(c, mw, mh, W, H), sx = val(c.tf.sx, t) * (c.tf.flipH ? -1 : 1), sy = val(c.tf.sy, t) * (c.tf.flipV ? -1 : 1), P = place3d(p, c, frame, W, H), [x, y] = at3(P ? P.h : flat(c, t, W, H), (u - 0.5) * bw * sx - val(c.tf.ax, t) * bw, (v - 0.5) * bh * sy - val(c.tf.ay, t) * bh); return [x / W + 0.5, y / H + 0.5];

@@ -39,6 +39,7 @@ export type Mask = {
   id: string; name: string; on: boolean; mode: MaskMode; shape: Outline;
   x: Anim; y: Anim; w: Anim; h: Anim; rot: Anim; feather: Anim; expand: Anim; opacity: Anim;
   round: number; sides: number; inner: number; invert: boolean; pts: number[]; open?: boolean; path?: PathKey[];
+  /** Drawn on the clip itself, so it moves, turns and scales with it. Otherwise it stays put on the screen. */ stick?: boolean;
 };
 
 export type BlendMode = 'normal' | 'multiply' | 'screen' | 'overlay' | 'softlight' | 'hardlight' | 'add' | 'subtract' | 'difference' | 'exclusion' | 'darken' | 'lighten' | 'dodge' | 'burn' | 'hue' | 'saturation' | 'color' | 'luminosity';

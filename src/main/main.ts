@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { Media, Preset, Project } from '../core/types';
 import type { ExportSettings, Job } from '../render/job';
+import type { Work } from '../render/work';
 import type { ExportEvent, Settings } from './api';
 import { live, MediaError, probe, run, type Probed } from './ff';
 import { MediaCache } from './media';
@@ -46,7 +47,7 @@ app.whenReady().then(() => {
   cache = new MediaCache(path.join(data(), 'cache'), (e) => sendUi('proxy', e)); pendingFile = process.argv.find((a) => a.endsWith('.cforge')) ?? pendingFile; log('info', `start ${app.getVersion()} on ${process.platform} ${os.release()}`); create();
 });
 app.on('window-all-closed', () => app.quit());
-app.on('before-quit', () => { closing = true; for (const j of jobs) j.win?.destroy(); for (const c of live) c.kill('SIGKILL'); cache?.close(); });
+app.on('before-quit', () => { closing = true; for (const j of jobs) j.win?.destroy(); if (work && !work.win.isDestroyed()) work.win.destroy(); for (const c of live) c.kill('SIGKILL'); cache?.close(); });
 
 const h = <A extends unknown[], R>(ch: string, f: (...a: A) => R | Promise<R>) => ipcMain.handle(ch, async (_e, ...a) => { try { return await f(...(a as A)); } catch (e: any) { if (!(e instanceof MediaError)) log('error', `${ch}: ${e?.stack ?? e}`); throw e; } });
 const pick = async (o: Electron.OpenDialogOptions) => { const r = await dialog.showOpenDialog(win!, { defaultPath: settings.lastDir, ...o }); if (r.canceled) return []; patch({ lastDir: path.dirname(r.filePaths[0]) }); return r.filePaths; };
@@ -63,6 +64,24 @@ h('still', async (m: Media) => fs.readFileSync(await cache.still(m)));
 h('pcm', async (m: Media) => { const b = fs.readFileSync(await cache.pcm(m)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); });
 h('relink', async (m: Media) => { const [f] = await pick({ title: `Find ${m.name}`, properties: ['openFile'] }); if (!f) return null; const n = await probe(f, m.id); if (n.kind !== m.kind) throw new MediaError(`${path.basename(f)} is ${n.kind === 'audio' ? 'an audio' : n.kind === 'image' ? 'an image' : 'a video'} file, but ${m.name} was ${m.kind}.`); return n; });
 h('scenes', (m: Media) => cache.scenes(m)); h('flow', (m: Media, a: number, l: number, f: number, id: string) => cache.flow(m, a, l, f, id, (p) => sendUi('flow', { id, p })));
+
+/** Tracking and cut-out jobs, one at a time, each in a hidden window that is closed afterwards. */
+let work: { win: BrowserWindow; fail: (m: string) => void } | null = null;
+const derived = () => { const d = path.join(data(), 'derived'); fs.mkdirSync(d, { recursive: true }); return d; };
+h('work', async (j: Work) => {
+  if (work) throw new MediaError('Another job is still running. Wait for it, or stop it first.'); if (!fs.existsSync(j.media.path)) throw new MediaError(`${j.media.name} is missing. Relink it first.`);
+  if (j.type === 'person') { j = { ...j, out: path.join(derived(), `${cache.key(j.media)}_person_${j.from}_${j.count}.mp4`), assets: (app.isPackaged ? res('person') : res('vendor', 'person')) }; if (fs.existsSync(j.out)) return { matte: { ...(await probe(j.out, `m_${Date.now().toString(36)}_${mid++}`)), name: `${j.media.name} (person)`, derivedFrom: j.media.id }, found: 1 }; }
+  const w = new BrowserWindow({ show: false, width: 320, height: 240, webPreferences: { nodeIntegration: true, contextIsolation: false, sandbox: false, backgroundThrottling: false, spellcheck: false } });
+  try {
+    const value = await new Promise<any>((ok, no) => {
+      work = { win: w, fail: (m) => no(new MediaError(m)) }; w.webContents.on('render-process-gone', (_e, d) => no(new MediaError(`The job stopped unexpectedly (${d.reason}). Your project is unchanged.`))); w.webContents.on('console-message', (e) => { if (e.level === 'error' && !/gl_context|OpenGL error/.test(e.message)) log('warn', `work: ${e.message.slice(0, 400)}`); });
+      const mine = (e: Electron.IpcMainEvent) => e.sender === w.webContents, ready = (e: Electron.IpcMainEvent) => { if (mine(e)) w.webContents.send('work', j); }, prog = (e: Electron.IpcMainEvent, p: number) => { if (mine(e)) sendUi('flow', { id: 'work', p }); }, done = (e: Electron.IpcMainEvent, r: any) => { if (!mine(e)) return; off(); if (r.ok) ok(r.value); else { if (r.stack) log('error', `work: ${r.stack}`); no(new MediaError(r.error)); } }, off = () => { ipcMain.off('work:ready', ready); ipcMain.off('work:progress', prog); ipcMain.off('work:done', done); };
+      ipcMain.on('work:ready', ready); ipcMain.on('work:progress', prog); ipcMain.on('work:done', done); w.once('closed', off); void w.loadFile(path.join(__dirname, 'work.html')).catch(no);
+    });
+    return j.type === 'person' ? { matte: { ...(await probe(value.file, `m_${Date.now().toString(36)}_${mid++}`)), name: `${j.media.name} (person)`, derivedFrom: j.media.id }, found: value.found } : value;
+  } finally { work = null; if (!w.isDestroyed()) w.destroy(); }
+});
+h('stopWork', () => { work?.fail('Stopped.'); });
 
 // ---------------------------------------------------------------- presets and LUTs
 const userPresets = () => path.join(data(), 'presets', 'my-presets.json');
@@ -99,8 +118,8 @@ async function nextJob() {
   if (jobs.some((x) => x.state === 'running')) return; const j = jobs.find((x) => x.state === 'waiting'); if (!j) return; j.state = 'running'; tell(j);
   const finish = (e: Partial<QJob>) => { if ((j.state as string) !== 'running') return; Object.assign(j, e); if (j.block !== undefined) powerSaveBlocker.stop(j.block); const w = j.win; j.win = undefined; tell(j); setTimeout(() => { if (w && !w.isDestroyed()) w.destroy(); }, 50); log((j.state as string) === 'failed' ? 'error' : 'info', `export ${j.name}: ${j.state} ${j.error ?? ''}`); void nextJob(); };
   try {
-    j.block = powerSaveBlocker.start('prevent-app-suspension'); const pcm: Record<string, string> = {}, stills: Record<string, string> = {}, used = new Set(j.project.tracks.flatMap((t) => t.clips.map((c) => c.mediaId)));
-    for (const m of Object.values(j.project.media)) { if (!used.has(m.id)) continue; if (!fs.existsSync(m.path)) throw new MediaError(`${m.name} is missing. Relink it, then export again.`); if (m.hasAudio) pcm[m.id] = await cache.pcm(m); if (m.kind === 'image') stills[m.id] = await cache.still(m); }
+    j.block = powerSaveBlocker.start('prevent-app-suspension'); const pcm: Record<string, string> = {}, stills: Record<string, string> = {}, used = new Set(j.project.tracks.flatMap((t) => t.clips.flatMap((c) => [c.mediaId, c.cut?.mediaId])));
+    for (const m of Object.values(j.project.media)) { if (!used.has(m.id)) continue; if (!fs.existsSync(m.path)) throw new MediaError(m.derivedFrom ? `The cut-out for ${j.project.media[m.derivedFrom]?.name ?? m.name} is missing. Run the cut-out tool again, then export.` : `${m.name} is missing. Relink it, then export again.`); if (m.hasAudio) pcm[m.id] = await cache.pcm(m); if (m.kind === 'image') stills[m.id] = await cache.still(m); }
     const w = new BrowserWindow({ show: false, width: 320, height: 240, webPreferences: { nodeIntegration: true, contextIsolation: false, sandbox: false, backgroundThrottling: false, spellcheck: false } }); j.win = w;
     w.webContents.on('render-process-gone', (_e, d) => finish({ state: 'failed', error: `The export window stopped unexpectedly (${d.reason}). Your project is unchanged. Try a smaller size or close other programs.` }));
     w.webContents.on('console-message', (e) => { if (e.level === 'error') log('error', `render: ${e.message}`); });

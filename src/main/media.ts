@@ -11,6 +11,8 @@ type Proxy = { file: string; fd: number | null; off: number[]; w: number; h: num
 export class MediaCache {
   private proxies = new Map<string, Proxy>(); private audio = new Map<string, Promise<string>>(); private queue: (() => Promise<void>)[] = []; private busy = 0;
   constructor(public dir: string, private emit: (e: { id: string; done: number; total: number; ready: boolean; error?: string }) => void) { fs.mkdirSync(dir, { recursive: true }); }
+  /** Files a project points to live here, so clearing the cache never breaks a project. */
+  private keep() { const d = path.join(path.dirname(this.dir), 'derived'); fs.mkdirSync(d, { recursive: true }); return d; }
   key(m: Media) { const s = fs.statSync(m.path); return crypto.createHash('sha1').update(`${m.path}|${s.size}|${Math.round(s.mtimeMs)}`).digest('hex').slice(0, 20); }
   private slot(fn: () => Promise<void>) { return new Promise<void>((ok, no) => { this.queue.push(() => fn().then(ok, no)); this.pump(); }); }
   private pump() { while (this.busy < 2 && this.queue.length) { this.busy++; this.queue.shift()!().finally(() => { this.busy--; this.pump(); }); } }
@@ -55,7 +57,7 @@ export class MediaCache {
   }
   /** Motion-interpolated copy of a source range at a higher frame rate, for slow motion. */
   async flow(m: Media, srcIn: number, srcLen: number, factor: number, id: string, onPct: (p: number) => void): Promise<Media> {
-    const s = srcIn / TICKS, d = srcLen / TICKS, fps = Math.min(240, (m.fps.n / m.fps.d) * factor), f = path.join(this.dir, `${this.key(m)}_flow_${srcIn}_${srcLen}_${Math.round(fps)}.mp4`);
+    const s = srcIn / TICKS, d = srcLen / TICKS, fps = Math.min(240, (m.fps.n / m.fps.d) * factor), f = path.join(this.keep(), `${this.key(m)}_flow_${srcIn}_${srcLen}_${Math.round(fps)}.mp4`);
     if (!fs.existsSync(f)) { const t = f.replace('.mp4', '.part.mp4'); await run('ffmpeg', ['-y', '-ss', s.toFixed(5), '-t', d.toFixed(5), '-i', m.path, '-an', '-vf', `minterpolate=fps=${fps}:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1`, '-c:v', 'libx264', '-crf', '14', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', t], (e) => { const x = /time=(\d+):(\d+):([\d.]+)/.exec(e); if (x) onPct(Math.min(1, (+x[1] * 3600 + +x[2] * 60 + +x[3]) / d)); }); fs.renameSync(t, f); }
     return { ...(await probe(f, id)), name: `${m.name} (smooth)`, derivedFrom: m.id };
   }

@@ -2,28 +2,32 @@ import { create } from 'zustand';
 import { ApplyError, applyPreset, Library, type Ctx } from '../core/presets';
 import { newProject, saveProject, validate } from '../core/project';
 import { find, tidy } from '../core/ops';
+import { ToolError, type UiTool } from '../core/tools';
 import type { Clip, Media, Preset, Project } from '../core/types';
 import type { Api, ExportEvent, Settings } from '../main/api';
 declare global { interface Window { cf: Api } }
 export const cf = window.cf;
-export type Section = 'media' | 'edits' | 'trending' | 'video' | 'transition' | 'color' | 'text' | 'speed' | 'audio' | 'saved';
-export type Tab = 'basic' | 'look' | 'effects' | 'speed' | 'sound' | 'mask' | 'text';
+export type Section = 'media' | 'edits' | 'trending' | 'video' | 'transition' | 'color' | 'text' | 'speed' | 'audio' | 'saved' | 'tools';
+export type Tab = 'basic' | 'look' | 'effects' | 'speed' | 'sound' | 'mask' | 'text' | 'shape';
 export type Toast = { id: number; kind: 'ok' | 'warn' | 'error'; text: string; action?: { label: string; run: () => void } };
+/** A tool that is waiting for clicks in the monitor. `pts` holds six numbers a corner for the pen, two a point for the tracker. */
+export type Draw = { mode: UiTool; pts: number[]; clipId?: string };
 type Hist = { p: Project; label: string };
 export type State = {
   project: Project; past: Hist[]; future: Hist[]; path: string | null; savedRef: Project | null; savedAt: number; autosavedAt: number; coalesce: string | null; coalesceAt: number;
   sel: string[]; cut: string | null; playhead: number; playing: boolean; zoom: number; snap: boolean; ripple: boolean; loop: boolean; compare: boolean; compareX: number; guides: 'none' | 'safe' | 'thirds'; quality: 'auto' | 1080 | 540 | 270; tool: 'select' | 'blade' | 'slip';
   section: Section; tab: Tab; workspace: 'edit' | 'colour' | 'sound'; query: string; graph: boolean; dialog: null | 'export' | 'project' | 'palette' | 'settings' | 'shortcuts' | 'montage' | 'captions'; styleId: string | null; toasts: Toast[]; lib: Library; libRev: number; settings: Settings; jobs: Record<string, ExportEvent>;
   proxy: Record<string, { p: number; error?: string }>; peaks: Record<string, Uint8Array>; perf: { fps: number; ms: number; drop: number }; busy: string | null; clipboard: { clips: Clip[]; media: Record<string, Media> } | null; attrs: Clip | null; preview: Preset | null;
+  draw: Draw | null; maskSel: string | null; keys: boolean; work: { label: string; p: number } | null;
 };
 export const useStore = create<State>(() => ({
   project: newProject(), past: [], future: [], path: null, savedRef: null, savedAt: 0, autosavedAt: 0, coalesce: null, coalesceAt: 0, sel: [], cut: null, playhead: 0, playing: false, zoom: 4, snap: true, ripple: true, loop: false, compare: false, compareX: 0.5, guides: 'none', quality: 'auto', tool: 'select',
-  section: 'edits', tab: 'basic', workspace: 'edit', query: '', graph: false, dialog: null, styleId: null, toasts: [], lib: new Library(), libRev: 0, settings: { proxy: 720, favourites: [], recent: [], used: {}, recentFiles: [], hw: 'none', tips: true, volume: 1 }, jobs: {}, proxy: {}, peaks: {}, perf: { fps: 0, ms: 0, drop: 0 }, busy: null, clipboard: null, attrs: null, preview: null,
+  section: 'edits', tab: 'basic', workspace: 'edit', query: '', graph: false, dialog: null, styleId: null, toasts: [], lib: new Library(), libRev: 0, settings: { proxy: 720, favourites: [], recent: [], used: {}, recentFiles: [], hw: 'none', tips: true, volume: 1 }, jobs: {}, proxy: {}, peaks: {}, perf: { fps: 0, ms: 0, drop: 0 }, busy: null, clipboard: null, attrs: null, preview: null, draw: null, maskSel: null, keys: false, work: null,
 }));
 export const get = useStore.getState, set = useStore.setState;
 let tid = 0;
 export function toast(text: string, kind: Toast['kind'] = 'ok', action?: Toast['action']) { const id = ++tid; set((s) => ({ toasts: [...s.toasts.filter((t) => t.text !== text && (kind !== 'ok' || t.kind !== 'ok')), { id, kind, text, action }].slice(-2) })); setTimeout(() => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })), kind === 'ok' ? 3200 : 7000); }
-export const fail = (e: unknown) => { const m = e instanceof Error ? e.message : String(e); if (!(e instanceof ApplyError)) cf.log('warn', e instanceof Error ? e.stack ?? m : m); toast(m, e instanceof ApplyError ? 'warn' : 'error'); };
+export const fail = (e: unknown) => { const m = e instanceof Error ? e.message : String(e); const soft = e instanceof ApplyError || e instanceof ToolError; if (!soft) cf.log('warn', e instanceof Error ? e.stack ?? m : m); toast(m, soft ? 'warn' : 'error'); };
 
 /** The only way the project changes. The edit runs on a copy; if it throws or fails validation nothing is kept. Same `key` within a second merges into one undo step. */
 export function commit(label: string, fn: (p: Project) => Project, key: string | null = null, extra: Partial<State> = {}): boolean {

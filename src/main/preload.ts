@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
-const calls = ['settings', 'saveSettings', 'pickMedia', 'importFiles', 'samples', 'ensure', 'frames', 'still', 'pcm', 'relink', 'scenes', 'flow', 'presets', 'saveUserPresets', 'exportPack', 'importPack', 'importLut', 'pickSrt', 'open', 'save', 'autosave', 'recover', 'clean', 'backups', 'pickExport', 'export', 'cancelExport', 'encoders', 'cacheSize', 'clearCache'];
+const calls = ['settings', 'saveSettings', 'pickMedia', 'importFiles', 'samples', 'ensure', 'frames', 'still', 'pcm', 'relink', 'scenes', 'flow', 'presets', 'saveUserPresets', 'exportPack', 'importPack', 'importLut', 'pickSrt', 'open', 'save', 'autosave', 'recover', 'clean', 'backups', 'pickExport', 'export', 'cancelExport', 'encoders', 'cacheSize', 'clearCache', 'work', 'stopWork'];
 const sends = ['reveal', 'openFile', 'dirty', 'quit', 'log'];
 const events = ['proxy', 'export', 'flow', 'open-file', 'close-request'];
 const api: Record<string, unknown> = { platform: process.platform, version: process.argv.find((a) => a.startsWith('--cf-version='))?.slice(13) ?? '', pathOf: (f: File) => webUtils.getPathForFile(f) };
