@@ -17,7 +17,7 @@
 
 <img src="docs/images/depth.webp" alt="Four moving pictures: points tracked on the Gateway of India, solid letters standing on it, a person cut out with the roto brush, and a title behind him" width="100%">
 
-*Left to right: points found by the camera tracker, solid letters standing in the shot, one brush stroke turned into a cut-out, a title behind it. All made in ClickForge.*
+*Left to right: points found by the camera tracker, solid letters standing in the shot, brush strokes turned into a cut-out, a title behind it. All made in ClickForge.*
 
 <img src="docs/images/cover.webp" alt="ClickForge editing a vertical Mumbai travel reel" width="100%">
 
