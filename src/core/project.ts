@@ -84,9 +84,11 @@ export function validate(p: Project): string[] {
   if (!p.settings || !(p.settings.w >= 16) || !(p.settings.h >= 16)) e.push('frame size is invalid');
   if (!(p.settings?.fps?.n > 0 && p.settings?.fps?.d > 0)) e.push('frame rate is invalid');
   if (!Array.isArray(p.tracks)) return [...e, 'track list is missing'];
+  const chain = (l: { chain: { p: Record<string, number> }[] }[] | undefined, w: string) => { for (const f of l ?? []) for (const n of f.chain) for (const [k, v] of Object.entries(n.p)) if (!Number.isFinite(v)) e.push(`${w}: ${k} is not a number`); };
+  chain(p.settings.busFx, 'Mix');
   const ids = new Set<string>();
   for (const t of p.tracks) {
-    let end = -Infinity;
+    let end = -Infinity; chain(t.fx, t.name); if (t.gain !== undefined) num(t.gain, `${t.name} level`); if (t.pan !== undefined) num(t.pan, `${t.name} balance`);
     for (const c of t.clips) {
       if (ids.has(c.id)) e.push(`clip ${c.name} appears twice`);
       ids.add(c.id);

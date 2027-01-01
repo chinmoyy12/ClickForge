@@ -92,7 +92,7 @@ export type Clip = {
 };
 export type Transition = { id: string; presetId?: string; name: string; a: string; b: string; dur: number; ease: Ease; mix: number; fx: string; p: Record<string, ParamValue>; audioFade: boolean };
 export type TrackKind = 'video' | 'text' | 'audio';
-export type Track = { id: string; kind: TrackKind; name: string; clips: Clip[]; trans: Transition[]; hidden: boolean; locked: boolean; muted: boolean; solo: boolean; height: number; duck: number };
+export type Track = { id: string; kind: TrackKind; name: string; clips: Clip[]; trans: Transition[]; hidden: boolean; locked: boolean; muted: boolean; solo: boolean; height: number; duck: number; /** Mixer strip: fader in dB, balance, and effects on the whole track */ gain?: number; pan?: number; fx?: AudioFx[] };
 
 export type MediaKind = 'video' | 'image' | 'audio';
 export type Media = {
@@ -105,7 +105,7 @@ export type Media = {
 export type Marker = { id: string; t: number; kind: 'beat' | 'user' | 'scene'; label: string };
 export type Project = {
   app: 'clickforge'; schema: number; id: string; name: string; created: string;
-  settings: { w: number; h: number; fps: Rational; bg: string; masterGain: number };
+  settings: { w: number; h: number; fps: Rational; bg: string; masterGain: number; /** Effects on the finished mix */ busFx?: AudioFx[] };
   media: Record<string, Media>; luts: Record<string, { name: string; size: number; data: string }>;
   tracks: Track[]; markers: Marker[]; inOut: [number, number] | null;
 };

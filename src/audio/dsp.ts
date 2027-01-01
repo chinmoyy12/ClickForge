@@ -30,7 +30,7 @@ export function filt(x: Float32Array, c: Bq): Float32Array {
   for (let i = 0; i < x.length; i++) { const v = c[0] * x[i] + c[1] * x1 + c[2] * x2 - c[3] * y1 - c[4] * y2; x2 = x1; x1 = x[i]; y2 = y1; y1 = Math.abs(v) < 1e-20 ? 0 : v; y[i] = v; }
   return y;
 }
-const each = (b: Stereo, f: (x: Float32Array, ch: number) => Float32Array): Stereo => [f(b[0], 0), f(b[1], 1)];
+export const each = (b: Stereo, f: (x: Float32Array, ch: number) => Float32Array): Stereo => [f(b[0], 0), f(b[1], 1)];
 
 // ---------------------------------------------------------------- FFT
 const tw = new Map<number, [Float64Array, Float64Array, Uint32Array]>();
@@ -92,7 +92,7 @@ export function pitchShift(b: Stereo, semi: number): Stereo {
 }
 
 // ---------------------------------------------------------------- dynamics
-function envelope(b: Stereo, att: number, rel: number): Float32Array {
+export function envelope(b: Stereo, att: number, rel: number): Float32Array {
   const n = b[0].length, e = new Float32Array(n), a = Math.exp(-1 / (att * SR)), r = Math.exp(-1 / (rel * SR)); let v = 0;
   for (let i = 0; i < n; i++) { const x = Math.max(Math.abs(b[0][i]), Math.abs(b[1][i])); v = x > v ? a * v + (1 - a) * x : r * v + (1 - r) * x; e[i] = v; }
   return e;
