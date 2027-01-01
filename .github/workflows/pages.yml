@@ -26,4 +26,4 @@ jobs:
         with: { path: site-dist }
       - id: d
         if: steps.pages.outcome == 'success'
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
