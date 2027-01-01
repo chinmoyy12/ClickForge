@@ -7,7 +7,7 @@ import type { Project } from '../core/types';
 export type ProxyEvent = { id: string; done: number; total: number; ready: boolean; error?: string };
 export type ExportEvent = { id: string; name: string; state: 'waiting' | 'running' | 'done' | 'failed' | 'cancelled'; progress?: Progress; result?: Result; error?: string; out: string; thumb?: string };
 export type Lut = { id: string; name: string; size: number; data: string };
-export type Settings = { proxy: number; favourites: string[]; recent: string[]; used: Record<string, number>; recentFiles: { path: string; name: string; at: number }[]; hw: string; tips: boolean; volume: number; /** Glass level */ look: 'auto' | 'full' | 'light' | 'solid'; /** Largest preview size while playing */ top: number; /** Render heavy parts while idle */ bgRender: boolean; /** Version whose launch animation was shown in full */ intro: string; lastDir?: string };
+export type Settings = { proxy: number; favourites: string[]; recent: string[]; used: Record<string, number>; recentFiles: { path: string; name: string; at: number }[]; hw: string; tips: boolean; volume: number; /** Glass level */ look: 'auto' | 'full' | 'light' | 'solid'; /** Largest preview size while playing */ top: number; /** Render heavy parts while idle */ bgRender: boolean; /** Version whose launch animation was shown in full */ intro: string; lastDir?: string; /** Export settings saved by name */ exportPresets: { name: string; prof: string; short: number; s: Omit<ExportSettings, 'out' | 'w' | 'h'> }[] };
 export interface Api {
   platform: string; version: string; intro: 'full' | 'quick' | 'none';
   pathOf(f: File): string;
@@ -20,6 +20,7 @@ export interface Api {
   relink(m: Media): Promise<Media | null>;
   scenes(m: Media): Promise<number[]>;
   presets(): Promise<{ builtin: Preset[]; user: Preset[]; problems: string[] }>; saveUserPresets(l: Preset[]): Promise<void>; exportPack(l: Preset[]): Promise<string | null>; importPack(): Promise<Preset[] | null>;
+  /** Ask where to save, then write text. */ saveText(o: { title: string; name: string; ext: string; kind: string }, text: string): Promise<string | null>; openText(o: { title: string; ext: string[]; kind: string }): Promise<{ name: string; text: string } | null>;
   /** Keeps a voice recording and returns its path */ saveRecording(wav: Uint8Array, project: string): Promise<string>;
   importLut(): Promise<Lut | null>; pickSrt(): Promise<string | null>;
   open(path?: string): Promise<{ path: string; json: string } | null>; save(json: string, path: string | null, name: string): Promise<string | null>;

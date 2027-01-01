@@ -26,7 +26,7 @@ process.on('uncaughtException', (e) => log('error', `main: ${e.stack}`)); proces
 function writeSafe(file: string, text: string) { const t = `${file}.tmp`; const fd = fs.openSync(t, 'w'); fs.writeSync(fd, text); fs.fsyncSync(fd); fs.closeSync(fd); fs.renameSync(t, file); }
 const readJson = <T,>(f: string, d: T): T => { if (!fs.existsSync(f)) return d; try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { log('warn', `${f} could not be read: ${e}`); return d; } };
 
-const DEF: Settings = { proxy: 720, favourites: [], recent: [], used: {}, recentFiles: [], hw: 'none', tips: true, volume: 1, look: 'auto', top: 1080, bgRender: true, intro: '' };
+const DEF: Settings = { proxy: 720, favourites: [], recent: [], used: {}, recentFiles: [], hw: 'none', tips: true, volume: 1, look: 'auto', top: 1080, bgRender: true, intro: '', exportPresets: [] };
 let settings: Settings = DEF; const setFile = () => path.join(data(), 'settings.json');
 const patch = (s: Partial<Settings>) => { settings = { ...settings, ...s }; writeSafe(setFile(), JSON.stringify(settings, null, 1)); };
 const VIDEO = ['mp4', 'mov', 'mkv', 'webm', 'avi', 'm4v', 'mts', 'm2ts', '3gp', 'wmv'], AUDIO = ['mp3', 'wav', 'aac', 'm4a', 'flac', 'ogg', 'opus', 'wma'], IMAGE = ['jpg', 'jpeg', 'png', 'webp', 'tif', 'tiff', 'bmp'];
@@ -99,6 +99,8 @@ export function parseCube(text: string, name: string) {
   return { id: `lut_${Date.now().toString(36)}`, name, size, data: Buffer.from(new Float32Array(v).buffer).toString('base64') };
 }
 h('importLut', async () => { const [f] = await pick({ title: 'Import LUT', properties: ['openFile'], filters: [{ name: 'Cube LUT', extensions: ['cube'] }] }); return f ? parseCube(fs.readFileSync(f, 'utf8'), path.basename(f, path.extname(f))) : null; });
+h('saveText', async (o: { title: string; name: string; ext: string; kind: string }, text: string) => { const clean = o.name.replace(/[<>:"/\\|?*]/g, ' ').trim() || 'reel'; const r = await dialog.showSaveDialog(win!, { title: o.title, defaultPath: path.join(settings.lastDir ?? app.getPath('documents'), `${clean}.${o.ext}`), filters: [{ name: o.kind, extensions: [o.ext] }] }); if (r.canceled || !r.filePath) return null; const f = r.filePath.toLowerCase().endsWith(`.${o.ext}`) ? r.filePath : `${r.filePath}.${o.ext}`; writeSafe(f, text); patch({ lastDir: path.dirname(f) }); return f; });
+h('openText', async (o: { title: string; ext: string[]; kind: string }) => { const [f] = await pick({ title: o.title, properties: ['openFile'], filters: [{ name: o.kind, extensions: o.ext }] }); return f ? { name: path.basename(f, path.extname(f)), text: fs.readFileSync(f, 'utf8') } : null; });
 h('saveRecording', (b: Uint8Array, project: string) => { const d = path.join(app.getPath('music'), 'ClickForge recordings'); fs.mkdirSync(d, { recursive: true }); const t = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-'), f = path.join(d, `${project.replace(/[<>:"/\\|?*]/g, ' ').trim() || 'Voice'} ${t}.wav`); fs.writeFileSync(f, Buffer.from(b)); return f; });
 h('pickSrt', async () => { const [f] = await pick({ title: 'Import captions', properties: ['openFile'], filters: [{ name: 'Subtitles', extensions: ['srt', 'vtt'] }] }); return f ? fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '') : null; });
 
