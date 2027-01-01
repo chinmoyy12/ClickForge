@@ -19,12 +19,12 @@ export type State = {
   sel: string[]; cut: string | null; playhead: number; playing: boolean; zoom: number; snap: boolean; ripple: boolean; loop: boolean; compare: boolean; compareX: number; guides: 'none' | 'safe' | 'thirds'; quality: 'auto' | 1080 | 540 | 270; tool: 'select' | 'blade' | 'slip';
   section: Section; tab: Tab; workspace: 'edit' | 'colour' | 'sound'; query: string; graph: boolean; dialog: 'template' | null | 'export' | 'project' | 'palette' | 'settings' | 'shortcuts' | 'montage' | 'captions'; styleId: string | null; toasts: Toast[]; lib: Library; libRev: number; settings: Settings; jobs: Record<string, ExportEvent>;
   proxy: Record<string, { p: number; error?: string }>; peaks: Record<string, Uint8Array>; perf: { fps: number; ms: number; drop: number }; busy: string | null; clipboard: { clips: Clip[]; media: Record<string, Media> } | null; attrs: Clip | null; preview: Preset | null;
-  draw: Draw | null; maskSel: string | null; keys: boolean; work: { label: string; p: number } | null; recording: boolean; template: unknown;
+  draw: Draw | null; maskSel: string | null; keys: boolean; work: { label: string; p: number } | null; recording: boolean; /** One row a clip, with switches and keyframes */ layers: boolean; template: unknown;
 };
 export const useStore = create<State>(() => ({
   lookDown: false, demo: false, renderRev: 0, rendering: null, replay: 0,
   project: newProject(), past: [], future: [], path: null, savedRef: null, savedAt: 0, autosavedAt: 0, coalesce: null, coalesceAt: 0, sel: [], cut: null, playhead: 0, playing: false, zoom: 4, snap: true, ripple: true, loop: false, compare: false, compareX: 0.5, guides: 'none', quality: 'auto', tool: 'select',
-  recording: false, template: null, section: 'edits', tab: 'basic', workspace: 'edit', query: '', graph: false, dialog: null, styleId: null, toasts: [], lib: new Library(), libRev: 0, settings: { proxy: 720, favourites: [], recent: [], used: {}, recentFiles: [], hw: 'none', tips: true, volume: 1, look: 'auto', top: 1080, bgRender: true, exportPresets: [], intro: '' }, jobs: {}, proxy: {}, peaks: {}, perf: { fps: 0, ms: 0, drop: 0 }, busy: null, clipboard: null, attrs: null, preview: null, draw: null, maskSel: null, keys: false, work: null,
+  recording: false, layers: false, template: null, section: 'edits', tab: 'basic', workspace: 'edit', query: '', graph: false, dialog: null, styleId: null, toasts: [], lib: new Library(), libRev: 0, settings: { proxy: 720, favourites: [], recent: [], used: {}, recentFiles: [], hw: 'none', tips: true, volume: 1, look: 'auto', top: 1080, bgRender: true, exportPresets: [], intro: '' }, jobs: {}, proxy: {}, peaks: {}, perf: { fps: 0, ms: 0, drop: 0 }, busy: null, clipboard: null, attrs: null, preview: null, draw: null, maskSel: null, keys: false, work: null,
 }));
 export const get = useStore.getState, set = useStore.setState;
 let tid = 0;
