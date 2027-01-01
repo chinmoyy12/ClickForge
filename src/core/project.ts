@@ -101,6 +101,9 @@ export function validate(p: Project): string[] {
       if (c.mediaId && !p.media[c.mediaId]) e.push(`${c.name} points to media that is not in the project`);
       if (!Array.isArray(c.masks)) e.push(`${c.name} has no mask list`);
       if (c.kind === 'shape' && !c.shape) e.push(`${c.name} has no shape`);
+      if (c.kind === 'model' && !c.model) e.push(`${c.name} has no object`);
+      if (c.model?.mesh && !p.meshes?.[c.model.mesh]) e.push(`${c.name} points to a 3D file that is not in the project`);
+      if (c.model?.tex && !p.media[c.model.tex]) e.push(`${c.name} shows media that is not in the project`);
       if (c.kind === 'camera' && !c.cam) e.push(`${c.name} has no camera settings`);
       if (c.cut && !p.media[c.cut.mediaId]) e.push(`${c.name} points to a cut-out that is not in the project`);
       for (const [k, v] of Object.entries(c.tf)) if (!okAnim(v)) e.push(`${c.name}: ${k} is not a number`);

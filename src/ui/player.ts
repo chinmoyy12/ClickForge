@@ -43,11 +43,11 @@ class Player {
   /** Decode sound for media once. */
   async loadAudio(m: Media) { if (!m.hasAudio || this.loaded.has(m.id) || m.missing) return; this.loaded.add(m.id); try { const buf = await cf.pcm(m); this.worker.postMessage({ type: 'pcm', id: m.id, buf }, [buf]); this.rev++; this.blocks.clear(); this.asked.clear(); } catch (e) { this.loaded.delete(m.id); toast(`The sound in ${m.name} could not be read.`, 'error'); cf.log('warn', String(e)); } }
   resetMedia(id: string) { done?.forget(id); this.loaded.delete(id); this.prov.forget(id); this.eng?.forget(`${id}:`); this.eng?.forget(`img:${id}`); }
-  private slim(p: Project) { return { ...p, luts: {} }; }
+  private slim(p: Project) { return { ...p, luts: {}, meshes: {} }; }
   private warmUp = 0;
   private changed(p: Project, o: Project) {
     clearTimeout(this.warmUp); this.warmUp = window.setTimeout(() => this.eng?.warm(get().project), 250);
-    this.needDraw = true; const key = p.tracks.flatMap((t) => t.clips.map((c) => (c.text ? c.text.style.font + c.text.style.weight + c.text.style.italic : ''))).join(); if (key !== this.fontKey) { this.fontKey = key; void loadFonts(p).then(() => { this.needDraw = true; this.tick(); }); }
+    this.needDraw = true; const key = p.tracks.flatMap((t) => t.clips.map((c) => (c.text ? c.text.style.font + c.text.style.weight + c.text.style.italic : c.model ? `${c.model.font}${c.model.mesh}` : ''))).join(); if (key !== this.fontKey) { this.fontKey = key; void loadFonts(p).then(() => { this.needDraw = true; this.tick(); }); }
     const sound = (x: Project) => x.tracks.map((t) => (t.kind === 'text' ? 0 : [t.muted, t.solo, t.duck, t.gain, t.pan, t.fx, t.trans, t.clips.map((c) => [c.id, c.kind, c.mediaId, c.start, c.dur, c.srcIn, c.srcLen, c.speed, c.audio, c.sfx, c.off])])), same = p.settings === o.settings && JSON.stringify(sound(p)) === JSON.stringify(sound(o));
     if (!same || !this.sentRev) { this.rev++; this.blocks.clear(); this.asked.clear(); this.worker.postMessage({ type: 'project', project: this.slim(p) }); this.sentRev = p; if (get().playing) this.restart(); else this.warm(); } this.prefetch(p, get().playhead, false); this.tick();
   }

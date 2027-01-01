@@ -5,6 +5,7 @@ import type { Clip, Project, Track } from './types';
 /** 4x4, row by row. Frame pixels from the centre, x right, y down, z away from the viewer. */
 export type M4 = number[]; export type M3 = number[];
 export const I4: M4 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+export const mul4v = (m: M4, x: number, y: number, z: number): [number, number, number] => [m[0] * x + m[1] * y + m[2] * z + m[3], m[4] * x + m[5] * y + m[6] * z + m[7], m[8] * x + m[9] * y + m[10] * z + m[11]];
 export const mul4 = (a: M4, b: M4): M4 => { const o = new Array(16).fill(0); for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) for (let k = 0; k < 4; k++) o[r * 4 + c] += a[r * 4 + k] * b[k * 4 + c]; return o; };
 export const mul3 = (a: M3, b: M3): M3 => { const o = new Array(9).fill(0); for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) for (let k = 0; k < 3; k++) o[r * 3 + c] += a[r * 3 + k] * b[k * 3 + c]; return o; };
 export const inv3 = (m: M3): M3 | null => { const [a, b, c, d, e, f, g, h, i] = m, A = e * i - f * h, B = f * g - d * i, C = d * h - e * g, t = a * A + b * B + c * C; if (!Number.isFinite(t) || Math.abs(t) < 1e-12) return null; return [A / t, (c * h - b * i) / t, (b * f - c * e) / t, B / t, (a * i - c * g) / t, (c * d - a * f) / t, C / t, (b * g - a * h) / t, (a * e - b * d) / t]; };
@@ -31,6 +32,11 @@ function view(cam: Clip, p: Project, frame: number, W: number, H: number): M4 {
   // move the world the opposite way to the camera, pivoting on the camera itself
   const t = frame - cam.start, f = cam.tf, D = lens(W, H), par = cam.parent ? chain(p, cam.parent, frame, W, H) : I4, px = par[3], py = par[7], pz = par[11];
   let m = tr(-val(f.x, t) * W - px, -val(f.y, t) * H - py, -val(f.z, t) * W - pz + D); m = mul4(rx(-val(f.rx, t)), mul4(ry(-val(f.ry, t)), mul4(rz(-val(f.rot, t)), m))); return mul4(tr(0, 0, -D), m);
+}
+/** A 3D object in view: its local axes to camera space, the space it stands in (parent and camera only), lens zoom and lens distance. */
+export function place3dFull(p: Project, c: Clip, frame: number, W: number, H: number, cam: Clip | null = cameraAt(p, frame)): { world: M4; own: M4; zoom: number; D: number } {
+  const t = frame - c.start, use = cam && !c.pinned && cam.id !== c.id ? cam : null; let w = c.parent ? chain(p, c.parent, frame, W, H) : I4; if (use) w = mul4(view(use, p, frame, W, H), w); const sx = val(c.tf.sx, t) * (c.tf.flipH ? -1 : 1), sy = val(c.tf.sy, t) * (c.tf.flipV ? -1 : 1), sz = Math.sqrt(Math.abs(sx * sy));
+  return { world: w, own: mul4(pose(c, t, W, H), [sx, 0, 0, 0, 0, sy, 0, 0, 0, 0, sz, 0, 0, 0, 0, 1]), zoom: use ? val(use.cam!.zoom, frame - use.start) : 1, D: lens(W, H) };
 }
 export type Placed = { /** scaled layer pixels (anchor removed) to frame pixels */ h: M3; /** distance behind the focus plane, in frame widths */ depth: number };
 /** Null when the clip sits flat with no parent or camera, so the plain route can be used. */

@@ -6,6 +6,7 @@ import type { Clip, FxInst, Mask, Media, Op, Project, Track, Transition } from '
 import { FX } from './fx'; import { Flow, FLOW_SHADERS, type Pic } from './flow';
 import { COMMON, VERT, type FxDef } from './glsl';
 import { drawMasks, drawShape, maskKey, shapeStill } from './shape';
+import { loadModels, Models } from './model';
 import { drawText, FONTS, isStill } from './text';
 import { TR, TR_COMMON } from './transitions';
 
@@ -39,6 +40,11 @@ const PART = `${COMMON} uniform sampler2D uTex; uniform sampler2D uDst; uniform 
 const COPY = `${COMMON} uniform sampler2D uTex; uniform float uFlipY; void main(){ o=texture(uTex,vec2(v.x,uFlipY>.5?1.-v.y:v.y)); }`;
 const DOWN = `${COMMON} uniform sampler2D uTex; void main(){ vec2 d=.5/uRes; o=(texture(uTex,v+vec2(-d.x,-d.y)*.5)+texture(uTex,v+vec2(d.x,-d.y)*.5)+texture(uTex,v+vec2(-d.x,d.y)*.5)+texture(uTex,v+vec2(d.x,d.y)*.5))*.25; }`;
 const GAUSS = `${COMMON} uniform sampler2D uTex; uniform vec2 uDir; uniform float uSig; void main(){ vec4 s=texture(uTex,v); float w=1.; for(int i=1;i<13;i++){ float x=float(i); float g=exp(-.5*x*x/(uSig*uSig)); if(g<.002) break; s+=(texture(uTex,v+uDir*x)+texture(uTex,v-uDir*x))*g; w+=2.*g; } o=s/w; }`;
+const TINT = `${COMMON} uniform sampler2D uTex; uniform float uK; void main(){ o=vec4(0.,0.,0.,texture(uTex,v).a*uK); }`;
+const SCALE = `${COMMON} uniform sampler2D uTex; uniform float uK; void main(){ o=texture(uTex,v)*uK; }`;
+/** A clip with nothing done to it, for footage shown on a 3D surface. */
+const FLATSPEED: Clip['speed'] = { points: [{ t: 0, v: 1, e: 'linear' }, { t: 1, v: 1, e: 'linear' }], retime: 'sample', keepPitch: true }, PLAIN: Clip['tf'] = { x: 0, y: 0, sx: 1, sy: 1, rot: 0, opacity: 1, ax: 0, ay: 0, z: 0, rx: 0, ry: 0, skew: 0, cl: 0, ct: 0, cr: 0, cb: 0, fit: 'fill', flipH: false, flipV: false };
+const loopSec = (m: Media, s: number) => { const d = m.frames / Math.max(1, fpsOf(m.fps)); return d > 0 ? s % d : 0; };
 const MODES = ['normal', 'multiply', 'screen', 'overlay', 'softlight', 'hardlight', 'add', 'subtract', 'difference', 'exclusion', 'darken', 'lighten', 'dodge', 'burn', 'hue', 'saturation', 'color', 'luminosity'];
 /** Movement is averaged over this many moments for a clip with motion blur, across half a frame like a film shutter. */
 const SHUTTER = 9;
@@ -108,10 +114,10 @@ export class Engine {
     this.half = !!gl.getExtension('EXT_color_buffer_float') || !!gl.getExtension('EXT_color_buffer_half_float');
     gl.getExtension('OES_texture_float_linear');
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; });
-    canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.progs.clear(); this.pending.clear(); this.pool = []; this.low.clear(); this.tex.clear(); this.curves.clear(); this.luts.clear(); this.flow = null; this.still = null; this.init(); });
+    canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.progs.clear(); this.pending.clear(); this.pool = []; this.low.clear(); this.tex.clear(); this.curves.clear(); this.luts.clear(); this.flow = null; this.models = null; this.still = null; this.init(); });
     this.black = gl.createTexture()!; this.init();
   }
-  private maxTex: number; private flow: Flow | null = null;
+  private maxTex: number; private flow: Flow | null = null; private models: Models | null = null; /** the picture so far, for objects that mirror it */ private under: Tex | null = null;
   private init() {
     const gl = this.gl, b = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
@@ -240,6 +246,7 @@ export class Engine {
   static needs(p: Project, frame: number, opts: RenderOpts = {}): Need[] {
     const out: Need[] = [], fps = fpsOf(p.settings.fps);
     const add = (c: Clip) => {
+      const tx = c.model?.tex && !c.off ? p.media[c.model.tex] : null; if (tx) out.push({ media: tx, index: tx.kind === 'image' ? 0 : Math.min(tx.frames - 1, Math.floor(loopSec(tx, (frame - c.start) / fps) * fpsOf(tx.fps) + 1e-4)) });
       const m = c.speed.retime === 'flow' && c.flowMediaId ? p.media[c.flowMediaId] : c.mediaId ? p.media[c.mediaId] : null;
       if (!m || m.kind === 'audio' || c.off) return;
       if (m.kind === 'image') { out.push({ media: m, index: 0 }); return; }
@@ -274,6 +281,15 @@ export class Engine {
         if (P) { const m = inv3(P.h); if (m) this.warp({ t: x.t[0], w: W, h: H }, mul3(flat(c, t, W, H), m), dst, 1 / moments.length, true); } else { const q = this.use(this.prog('warp', () => WARP)); this.m3(q, 'uInv', [1, 0, 0, 0, 1, 0, 0, 0, 1]); this.f1(q, 'uW', 1 / moments.length); this.f1(q, 'uFlipY', 1); this.bind(q, 'uTex', 0, x.t[0]); this.draw(q, dst); }
         gl.disable(gl.BLEND);
       }
+      return dst;
+    }
+    if (c.kind === 'model' && c.model) {
+      const M = (this.models ??= new Models(gl, () => this.half)), t = val(c.model.reflect, local), sh = val(c.model.shadow, local), tm = c.model.tex ? p.media[c.model.tex] : null; this.clear(dst); let env: WebGLTexture | undefined, tex: WebGLTexture | undefined;
+      if (tm) { const q = this.place(p, { ...c, id: `${c.id}:tex`, kind: tm.kind, model: undefined, mediaId: tm.id, mblur: false, parent: undefined, pinned: true, speed: FLATSPEED, srcIn: 0, srcLen: tm.kind === 'image' ? 0 : tm.dur, tf: { ...PLAIN }, cut: undefined } as Clip, frame, tm.kind === 'image' ? 0 : loopSec(tm, local / fps), prov, true); tex = q.t; }
+      if (t > 0 && this.under) { const b = this.blurOf(this.under, 26), e = this.take(), q = this.use(this.prog('copy', () => COPY)); this.f1(q, 'uFlipY', 0); this.bind(q, 'uTex', 0, b.t); this.draw(q, e); env = e.t; }
+      const part = moments.length > 1 || sh > 0 ? this.take() : dst;
+      if (sh > 0) { this.clear(part); if (M.draw(p, c, frame, W, H, part.f, {}, true)) { const b = this.blurOf(part, 4 + c.model.soft * 60), q = this.use(this.prog('tint', () => TINT)); this.f1(q, 'uK', Math.min(1, sh)); this.bind(q, 'uTex', 0, b.t); this.draw(q, dst); } }
+      if (part === dst) M.draw(p, c, frame, W, H, dst.f, { tex, env }); else { const sum = this.take(); this.clear(sum); for (const f of moments) { this.clear(part); M.draw(p, c, f, W, H, part.f, { tex, env }); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); const q = this.use(this.prog('scale', () => SCALE)); this.f1(q, 'uK', 1 / moments.length); this.bind(q, 'uTex', 0, part.t); this.draw(q, sum); gl.disable(gl.BLEND); } gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); const q = this.use(this.prog('copy', () => COPY)); this.f1(q, 'uFlipY', 0); this.bind(q, 'uTex', 0, sum.t); this.draw(q, dst); gl.disable(gl.BLEND); }
       return dst;
     }
     this.clear(dst);
@@ -390,10 +406,10 @@ export class Engine {
       const s = activePair(vis[i], frame); if (!s) continue;
       const keep = acc; const mark = this.used;
       if (s.tr) {
-        const la = this.composited(p, s.a!, frame, prov, opts), lb = this.composited(p, s.b!, frame, prov, opts);
+        this.under = acc; const la = this.composited(p, s.a!, frame, prov, opts), lb = this.composited(p, s.b!, frame, prov, opts);
         const r = this.transition(p, s.tr, la, lb, s.q!, frame), out = this.take(); this.blend(out, acc, r, 1, s.b!.blend, null, 0, null, 'none'); acc = out;
       } else {
-        const c = s.clip!; if (c.off || c.kind === 'null' || c.kind === 'camera' || (opts.only && opts.only !== c.id)) continue;
+        this.under = acc; const c = s.clip!; if (c.off || c.kind === 'null' || c.kind === 'camera' || (opts.only && opts.only !== c.id)) continue;
         const local = frame - c.start; let matte: Tex | null = null;
         if (c.matte !== 'none' && vis[i + 1]) { const u = activePair(vis[i + 1], frame)?.clip; if (u && !u.off) matte = this.layer(p, u, frame, prov, opts); skip = i + 1; }
         const src = c.kind === 'adjust' ? this.chain(p, c, acc, frame, local / fpsOf(p.settings.fps), prov, opts) : this.layer(p, c, frame, prov, opts);
@@ -433,7 +449,8 @@ export class Engine {
 export async function loadFonts(p: Project | null): Promise<void> {
   const want = new Set<string>();
   if (!p) for (const f of FONTS) for (const w of f.weights) { want.add(`${w} 48px "${f.css}"`); if (f.css === 'Instrument Serif') want.add(`italic ${w} 48px "${f.css}"`); }
-  else for (const t of p.tracks) for (const c of t.clips) if (c.text) want.add(`${c.text.style.italic ? 'italic ' : ''}${c.text.style.weight} 48px "${c.text.style.font}"`);
+  else for (const t of p.tracks) for (const c of t.clips) { if (c.model?.src === 'text') want.add(`700 48px ${c.model.font || 'sans-serif'}`); if (c.text) want.add(`${c.text.style.italic ? 'italic ' : ''}${c.text.style.weight} 48px "${c.text.style.font}"`); }
   if (p && want.size) { want.add('500 48px "Baloo Da 2"'); want.add('500 48px "Hind"'); }
+  if (p?.meshes) await loadModels(p);
   await Promise.all([...want].map((f) => document.fonts.load(f, 'Aa অআ अआ ₹').catch(() => [])));
 }

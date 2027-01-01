@@ -70,11 +70,22 @@ export type ShapeData = {
   trimA: Anim; trimB: Anim; trimO: Anim; copies: number; cx: Anim; cy: Anim; crot: Anim; cscale: Anim; cfade: number; radial: Anim; rough: Anim; roughRate: number; twist: Anim; pucker: Anim;
   shadow: number; glow: number; glowColor: string;
 };
+export type ModelSrc = 'cube' | 'sphere' | 'cylinder' | 'cone' | 'torus' | 'capsule' | 'pyramid' | 'gem' | 'knot' | 'coin' | 'screen' | 'card' | 'star' | 'heart' | 'bolt' | 'arrow' | 'cross' | 'text' | 'mesh';
+/** A run of triangles with one material. `tex` is an index into the mesh's pictures. */
+export type MeshPart = { name: string; start: number; count: number; color: string; metal: number; rough: number; tex?: number; glow?: string };
+/** An imported 3D file, kept inside the project as base64 numbers. */
+export type MeshData = { name: string; pos: string; nrm: string; uv: string; idx: string; parts: MeshPart[]; images: string[] };
+/** A 3D object. Size is a share of the frame's short side. Angles are degrees. */
+export type ModelData = {
+  src: ModelSrc; mesh?: string; text?: string; font?: string; size: Anim; /** thickness of letters and flat shapes */ depth: number; bevel: number;
+  color: string; metal: Anim; rough: Anim; /** use the colours inside an imported file */ own: boolean; /** picture or video shown on the surface */ tex?: string; glow: Anim;
+  az: Anim; el: Anim; power: Anim; ambient: Anim; lightColor: string; /** how much of the picture behind is mirrored */ reflect: Anim; /** shadow on the ground under it */ shadow: Anim; soft: number;
+};
 export type Cam = { zoom: Anim; focus: Anim; aperture: Anim };
 /** Person cut-out: a grey video of the same frames, white where the person is. `from` is the source frame of its first picture. */
 export type Cut = { mediaId: string; from: number; keep: 'person' | 'background'; grow: number; soft: number };
 
-export type ClipKind = 'video' | 'image' | 'audio' | 'text' | 'adjust' | 'sfx' | 'color' | 'shape' | 'null' | 'camera';
+export type ClipKind = 'video' | 'image' | 'audio' | 'text' | 'adjust' | 'sfx' | 'color' | 'shape' | 'null' | 'camera' | 'model';
 export type Clip = {
   id: string; kind: ClipKind; name: string; mediaId?: string;
   start: number; dur: number;
@@ -85,7 +96,7 @@ export type Clip = {
   audio: { gain: Anim; pan: Anim; fadeIn: number; fadeOut: number; mute: boolean; fx: AudioFx[] };
   text?: TextData; sfx?: { type: string; p: Record<string, number>; seed: number };
   color?: string; off: boolean; group?: string;
-  shape?: ShapeData; cam?: Cam; cut?: Cut;
+  shape?: ShapeData; cam?: Cam; model?: ModelData; cut?: Cut;
   /** Clip whose movement this one follows. */ parent?: string;
   /** Smear movement between frames, like a real shutter. */ mblur?: boolean;
   /** Stay fixed to the screen when a camera moves. */ pinned?: boolean;
@@ -107,6 +118,7 @@ export type Project = {
   app: 'clickforge'; schema: number; id: string; name: string; created: string;
   settings: { w: number; h: number; fps: Rational; bg: string; masterGain: number; /** Effects on the finished mix */ busFx?: AudioFx[] };
   media: Record<string, Media>; luts: Record<string, { name: string; size: number; data: string }>;
+  /** Imported 3D files */ meshes?: Record<string, MeshData>;
   tracks: Track[]; markers: Marker[]; inOut: [number, number] | null;
 };
 
