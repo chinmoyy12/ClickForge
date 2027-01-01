@@ -1,6 +1,7 @@
 /** Everything the editor window can ask the main process to do. */
 import type { Media, Preset } from '../core/types';
 import type { ExportSettings, Progress, Result } from '../render/job';
+import type { Solved } from '../core/solve';
 import type { Motion } from '../core/track';
 import type { PointsResult, Work } from '../render/work';
 import type { Project } from '../core/types';
@@ -27,7 +28,7 @@ export interface Api {
   open(path?: string): Promise<{ path: string; json: string } | null>; save(json: string, path: string | null, name: string): Promise<string | null>;
   autosave(json: string): Promise<void>; recover(): Promise<{ json: string; at: number } | null>; clean(): Promise<void>; backups(): Promise<{ path: string; at: number }[]>;
   pickExport(name: string, ext: string): Promise<string | null>; export(p: Project, s: ExportSettings, name: string): Promise<string>; cancelExport(id: string): Promise<void>; encoders(): Promise<string[]>;
-  reveal(path: string): void; openFile(path: string): void; work(j: Extract<Work, { type: 'points' }>): Promise<PointsResult>; work(j: Extract<Work, { type: 'motion' }>): Promise<Motion[]>; work(j: Extract<Work, { type: 'person' }>): Promise<{ matte: Media; found: number }>; stopWork(): Promise<void>;
+  reveal(path: string): void; openFile(path: string): void; work(j: Extract<Work, { type: 'points' }>): Promise<PointsResult>; work(j: Extract<Work, { type: 'motion' }>): Promise<Motion[]>; work(j: Extract<Work, { type: 'camera' }>): Promise<Solved>; work(j: Extract<Work, { type: 'roto' }>): Promise<{ matte: Media; found: number }>; work(j: Extract<Work, { type: 'person' }>): Promise<{ matte: Media; found: number }>; stopWork(): Promise<void>;
   cacheSize(): Promise<number>; clearCache(): Promise<void>; dirty(d: boolean): void; quit(): void; log(level: string, msg: string): void;
   on(ch: 'proxy', f: (e: ProxyEvent) => void): () => void; on(ch: 'export', f: (e: ExportEvent) => void): () => void; on(ch: 'flow', f: (e: { id: string; p: number }) => void): () => void; on(ch: 'open-file', f: (p: string) => void): () => void; on(ch: 'close-request', f: () => void): () => void;
 }

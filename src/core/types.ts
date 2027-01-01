@@ -81,9 +81,9 @@ export type ModelData = {
   color: string; metal: Anim; rough: Anim; /** use the colours inside an imported file */ own: boolean; /** picture or video shown on the surface */ tex?: string; glow: Anim;
   az: Anim; el: Anim; power: Anim; ambient: Anim; lightColor: string; /** how much of the picture behind is mirrored */ reflect: Anim; /** shadow on the ground under it */ shadow: Anim; soft: number;
 };
-export type Cam = { zoom: Anim; focus: Anim; aperture: Anim };
+export type Cam = { zoom: Anim; focus: Anim; aperture: Anim; /** Points found by the 3D camera tracker: x, y, z in the same units as a layer's position */ cloud?: number[]; /** how far off they are, in pixels */ err?: number; /** the camera only turned, so there is no depth */ pan?: boolean };
 /** Person cut-out: a grey video of the same frames, white where the person is. `from` is the source frame of its first picture. */
-export type Cut = { mediaId: string; from: number; keep: 'person' | 'background'; grow: number; soft: number };
+export type Cut = { mediaId: string; from: number; keep: 'person' | 'background'; grow: number; soft: number; /** Brush lines, when this was cut out with the roto brush */ strokes?: { f: number; keep: boolean; r: number; pts: number[] }[] };
 
 export type ClipKind = 'video' | 'image' | 'audio' | 'text' | 'adjust' | 'sfx' | 'color' | 'shape' | 'null' | 'camera' | 'model';
 export type Clip = {

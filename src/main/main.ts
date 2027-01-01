@@ -74,6 +74,7 @@ const derived = () => { const d = path.join(data(), 'derived'); fs.mkdirSync(d, 
 h('work', async (j: Work) => {
   if (work) throw new MediaError('Another job is still running. Wait for it, or stop it first.'); if (!fs.existsSync(j.media.path)) throw new MediaError(`${j.media.name} is missing. Relink it first.`);
   if (j.type === 'person') { j = { ...j, out: path.join(derived(), `${cache.key(j.media)}_person_${j.from}_${j.count}.mp4`), assets: (app.isPackaged ? res('person') : res('vendor', 'person')) }; if (fs.existsSync(j.out)) return { matte: { ...(await probe(j.out, `m_${Date.now().toString(36)}_${mid++}`)), name: `${j.media.name} (person)`, derivedFrom: j.media.id }, found: 1 }; }
+  if (j.type === 'roto') { const d = derived(), st = fs.statfsSync(d); if (st.bavail * st.bsize < j.count * 1.5e6 + 2e8) throw new MediaError('There is not enough free disk space for this job. Free about 1 GB and try again.'); j = { ...j, out: path.join(d, `${cache.key(j.media)}_roto_${j.from}_${Date.now().toString(36)}.mp4`) }; }
   const w = new BrowserWindow({ show: false, width: 320, height: 240, webPreferences: { nodeIntegration: true, contextIsolation: false, sandbox: false, backgroundThrottling: false, spellcheck: false } });
   try {
     const value = await new Promise<any>((ok, no) => {
@@ -81,7 +82,7 @@ h('work', async (j: Work) => {
       const mine = (e: Electron.IpcMainEvent) => e.sender === w.webContents, ready = (e: Electron.IpcMainEvent) => { if (mine(e)) w.webContents.send('work', j); }, prog = (e: Electron.IpcMainEvent, p: number) => { if (mine(e)) sendUi('flow', { id: 'work', p }); }, done = (e: Electron.IpcMainEvent, r: any) => { if (!mine(e)) return; off(); if (r.ok) ok(r.value); else { if (r.stack) log('error', `work: ${r.stack}`); no(new MediaError(r.error)); } }, off = () => { ipcMain.off('work:ready', ready); ipcMain.off('work:progress', prog); ipcMain.off('work:done', done); };
       ipcMain.on('work:ready', ready); ipcMain.on('work:progress', prog); ipcMain.on('work:done', done); w.once('closed', off); void w.loadFile(path.join(__dirname, 'work.html')).catch(no);
     });
-    return j.type === 'person' ? { matte: { ...(await probe(value.file, `m_${Date.now().toString(36)}_${mid++}`)), name: `${j.media.name} (person)`, derivedFrom: j.media.id }, found: value.found } : value;
+    return j.type === 'person' || j.type === 'roto' ? { matte: { ...(await probe(value.file, `m_${Date.now().toString(36)}_${mid++}`)), name: `${j.media.name} (${j.type === 'roto' ? 'cut-out' : 'person'})`, derivedFrom: j.media.id }, found: value.found } : value;
   } finally { work = null; if (!w.isDestroyed()) w.destroy(); }
 });
 h('stopWork', () => { work?.fail('Stopped.'); });
