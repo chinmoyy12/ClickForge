@@ -20,6 +20,7 @@ export interface Api {
   relink(m: Media): Promise<Media | null>;
   scenes(m: Media): Promise<number[]>;
   presets(): Promise<{ builtin: Preset[]; user: Preset[]; problems: string[] }>; saveUserPresets(l: Preset[]): Promise<void>; exportPack(l: Preset[]): Promise<string | null>; importPack(): Promise<Preset[] | null>;
+  /** Keeps a voice recording and returns its path */ saveRecording(wav: Uint8Array, project: string): Promise<string>;
   importLut(): Promise<Lut | null>; pickSrt(): Promise<string | null>;
   open(path?: string): Promise<{ path: string; json: string } | null>; save(json: string, path: string | null, name: string): Promise<string | null>;
   autosave(json: string): Promise<void>; recover(): Promise<{ json: string; at: number } | null>; clean(): Promise<void>; backups(): Promise<{ path: string; at: number }[]>;

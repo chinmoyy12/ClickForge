@@ -45,6 +45,7 @@ if (!app.requestSingleInstanceLock() && !process.env.CLICKFORGE_DATA) app.quit()
 app.on('second-instance', (_e, argv) => { const f = argv.find((a) => a.endsWith('.cforge')); if (win) { if (win.isMinimized()) win.restore(); win.focus(); } if (f) sendUi('open-file', f); });
 app.on('open-file', (_e, f) => { pendingFile = f; sendUi('open-file', f); });
 app.whenReady().then(() => {
+  session.defaultSession.setPermissionRequestHandler((_w, what, ok, d) => ok(what === 'media' && !(d as { mediaTypes?: string[] }).mediaTypes?.includes('video') || what === 'fullscreen')); // the microphone, only when you press Record
   session.defaultSession.setSpellCheckerEnabled(false); session.defaultSession.setSpellCheckerLanguages([]); Menu.setApplicationMenu(null); fs.mkdirSync(data(), { recursive: true }); settings = { ...DEF, ...readJson<Partial<Settings>>(setFile(), {}) };
   cache = new MediaCache(path.join(data(), 'cache'), (e) => sendUi('proxy', e)); pendingFile = process.argv.find((a) => a.endsWith('.cforge')) ?? pendingFile; log('info', `start ${app.getVersion()} on ${process.platform} ${os.release()}`); create();
 });
@@ -98,6 +99,7 @@ export function parseCube(text: string, name: string) {
   return { id: `lut_${Date.now().toString(36)}`, name, size, data: Buffer.from(new Float32Array(v).buffer).toString('base64') };
 }
 h('importLut', async () => { const [f] = await pick({ title: 'Import LUT', properties: ['openFile'], filters: [{ name: 'Cube LUT', extensions: ['cube'] }] }); return f ? parseCube(fs.readFileSync(f, 'utf8'), path.basename(f, path.extname(f))) : null; });
+h('saveRecording', (b: Uint8Array, project: string) => { const d = path.join(app.getPath('music'), 'ClickForge recordings'); fs.mkdirSync(d, { recursive: true }); const t = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-'), f = path.join(d, `${project.replace(/[<>:"/\\|?*]/g, ' ').trim() || 'Voice'} ${t}.wav`); fs.writeFileSync(f, Buffer.from(b)); return f; });
 h('pickSrt', async () => { const [f] = await pick({ title: 'Import captions', properties: ['openFile'], filters: [{ name: 'Subtitles', extensions: ['srt', 'vtt'] }] }); return f ? fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '') : null; });
 
 // ---------------------------------------------------------------- projects
