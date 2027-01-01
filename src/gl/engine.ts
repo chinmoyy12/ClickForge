@@ -3,7 +3,7 @@ import { ease, isAnim, val } from '../core/anim';
 import { cameraAt, flat, inv3, layerMatrix, mul3, place3d, type M3 } from '../core/matrix';
 import { curve as speedCurve, fpsOf, speedNow, srcTime } from '../core/speed';
 import type { Clip, FxInst, Mask, Media, Op, Project, Track, Transition } from '../core/types';
-import { FX } from './fx';
+import { FX } from './fx'; import { Flow, FLOW_SHADERS, type Pic } from './flow';
 import { COMMON, VERT, type FxDef } from './glsl';
 import { drawMasks, drawShape, maskKey, shapeStill } from './shape';
 import { drawText, FONTS, isStill } from './text';
@@ -57,10 +57,17 @@ export const trSource = (d: FxDef) => `${COMMON}${TR_COMMON}${decl(d)}
 ${d.glsl}
 void main(){ if(uPr<=0.){ o=texture(uA,v); return; } if(uPr>=1.){ o=texture(uB,v); return; } vec4 r=tr(v); o=vec4(clamp(r.rgb,0.,4.),clamp(r.a,0.,1.)); }`;
 
+/** Shutter length for optical flow, as a share of the movement between two source frames. Grows with speed, like a real camera moving faster. */
+export const flowBlur = (c: Clip, localSec: number, p: Project, fps: number) => Math.min(6, (c.speed.blur ?? 0) * Math.abs(speedNow(c, localSec, p.settings.fps)) * (fps / fpsOf(p.settings.fps)));
 /** Which source frames a clip shows at a local time, with blend weights. */
 export function sourceFrames(clip: Clip, media: Media, localSec: number, p: Project): { index: number; w: number }[] {
   const fps = fpsOf(media.fps), last = Math.max(0, media.frames - 1), cl = (i: number) => Math.max(0, Math.min(last, i));
   const pos = srcTime(clip, localSec, p.settings.fps) * fps;
+  if (clip.speed.retime === 'flow' && !clip.flowMediaId && speedCurve(clip.speed.points).range > 1e-6) {
+    const i = Math.floor(pos + 1e-4), f = Math.max(0, pos - i), sh = flowBlur(clip, localSec, p, fps), blurred = sh > 0.02;
+    // moving faster than the source frames: average the real ones across the shutter, as a camera would, instead of stretching an estimate
+    if (sh > 1) { const n = Math.min(8, Math.round(sh) + 1), seen = new Map<number, number>(); for (let k = 0; k < n; k++) { const j = cl(Math.round(pos + (k / (n - 1) - 0.5) * sh)); seen.set(j, (seen.get(j) ?? 0) + 1 / n); } return [...seen].map(([index, w]) => ({ index, w })); } return (!blurred && (f < 0.015 || f > 0.985)) || cl(i + 1) === cl(i) ? [{ index: cl(f > 0.985 ? i + 1 : i), w: 1 }] : [{ index: cl(i), w: 1 - f }, { index: cl(i + 1), w: f }];
+  }
   if (clip.speed.retime === 'blend' && speedCurve(clip.speed.points).range > 1e-6) {
     const span = Math.abs(speedNow(clip, localSec, p.settings.fps)) * (fps / fpsOf(p.settings.fps));
     if (span <= 1.001) { const i = Math.floor(pos + 1e-4), f = pos - i; return f < 0.02 || cl(i + 1) === cl(i) ? [{ index: cl(i), w: 1 }] : [{ index: cl(i), w: 1 - f }, { index: cl(i + 1), w: f }]; }
@@ -101,10 +108,10 @@ export class Engine {
     this.half = !!gl.getExtension('EXT_color_buffer_float') || !!gl.getExtension('EXT_color_buffer_half_float');
     gl.getExtension('OES_texture_float_linear');
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; });
-    canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.progs.clear(); this.pool = []; this.low.clear(); this.tex.clear(); this.curves.clear(); this.luts.clear(); this.init(); });
+    canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.progs.clear(); this.pending.clear(); this.pool = []; this.low.clear(); this.tex.clear(); this.curves.clear(); this.luts.clear(); this.flow = null; this.still = null; this.init(); });
     this.black = gl.createTexture()!; this.init();
   }
-  private maxTex: number;
+  private maxTex: number; private flow: Flow | null = null;
   private init() {
     const gl = this.gl, b = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
@@ -114,14 +121,21 @@ export class Engine {
   private filter(mode = 0, mip = false) { const gl = this.gl; const m = mode || gl.LINEAR; gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mip ? gl.LINEAR_MIPMAP_LINEAR : m); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, m); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); }
   gpuName() { const e = this.gl.getExtension('WEBGL_debug_renderer_info'); return e ? String(this.gl.getParameter(e.UNMASKED_RENDERER_WEBGL)) : 'unknown'; }
 
+  /** Started but not yet checked programs. The driver builds these on its own threads. */
+  private pending = new Map<string, { pr: WebGLProgram; sh: WebGLShader[] }>();
+  private begin(key: string, src: string) { const gl = this.gl, mk = (t: number, s: string) => { const o = gl.createShader(t)!; gl.shaderSource(o, s); gl.compileShader(o); return o; }, pr = gl.createProgram()!, sh = [mk(gl.VERTEX_SHADER, VERT), mk(gl.FRAGMENT_SHADER, src)]; for (const x of sh) gl.attachShader(pr, x); gl.bindAttribLocation(pr, 0, 'a'); gl.linkProgram(pr); const j = { pr, sh }; this.pending.set(key, j); return j; }
   prog(key: string, src: () => string): Prog {
     let p = this.progs.get(key);
     if (p) return p;
-    const gl = this.gl, mk = (t: number, s: string) => { const o = gl.createShader(t)!; gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS) && !gl.isContextLost()) { const m = `Shader ${key}: ${gl.getShaderInfoLog(o)}`; this.errors.push(m); throw new Error(m); } return o; };
-    const pr = gl.createProgram()!;
-    gl.attachShader(pr, mk(gl.VERTEX_SHADER, VERT)); gl.attachShader(pr, mk(gl.FRAGMENT_SHADER, src())); gl.bindAttribLocation(pr, 0, 'a'); gl.linkProgram(pr);
-    if (!gl.getProgramParameter(pr, gl.LINK_STATUS) && !gl.isContextLost()) { const m = `Shader ${key}: ${gl.getProgramInfoLog(pr)}`; this.errors.push(m); throw new Error(m); }
-    p = { p: pr, u: new Map() }; this.progs.set(key, p); return p;
+    const gl = this.gl, j = this.pending.get(key) ?? this.begin(key, src()); this.pending.delete(key);
+    if (!gl.getProgramParameter(j.pr, gl.LINK_STATUS) && !gl.isContextLost()) { const m = `Shader ${key}: ${j.sh.map((x) => gl.getShaderInfoLog(x) ?? '').join(' ').trim() || gl.getProgramInfoLog(j.pr)}`; this.errors.push(m); throw new Error(m); }
+    j.sh.forEach((x) => gl.deleteShader(x)); p = { p: j.pr, u: new Map() }; this.progs.set(key, p); return p;
+  }
+  /** Start building every effect a project uses, so the first play does not stutter while the driver compiles them. */
+  warm(p: Project) {
+    if (this.lost || !this.gl.getExtension('KHR_parallel_shader_compile')) return; const add = (k: string, s: () => string) => { if (!this.progs.has(k) && !this.pending.has(k)) this.begin(k, s()); };
+    for (const [k, s] of [['place', PLACE], ['warp', WARP], ['blend', BLEND], ['copy', COPY], ['down', DOWN], ['gauss', GAUSS]]) add(k, () => s);
+    for (const t of p.tracks) { for (const c of t.clips) { if (c.speed.retime === 'flow') for (const [k, s] of Object.entries(FLOW_SHADERS)) add(`flow:${k}`, () => s); for (const f of c.fx) for (const o of f.ops) { const d = FX[o.fx]; if (d && !d.time) add(`fx:${d.id}`, () => fxSource(d)); } } for (const r of t.trans) { const d = TR[r.fx]; if (d) add(`tr:${d.id}`, () => trSource(d)); } }
   }
   private loc(p: Prog, n: string) { let l = p.u.get(n); if (l === undefined) { l = this.gl.getUniformLocation(p.p, n); p.u.set(n, l); } return l; }
   private f1(p: Prog, n: string, x: number) { const l = this.loc(p, n); if (l) this.gl.uniform1f(l, x); }
@@ -267,13 +281,17 @@ export class Engine {
     if (!m) return dst;
     let list = m.kind === 'image' ? [{ index: 0, w: 1 }] : sourceFrames(c, m, sec, p);
     if (one) list = [{ index: list[0].index, w: 1 }]; // echoes use one source frame each, as needs() reports
-    const got: { s: Src; w: number; cut: Src | null }[] = [], cm = c.cut ? p.media[c.cut.mediaId] : null;
+    const got: { s: Src; w: number; cut: Src | null; t?: WebGLTexture; k?: WebGLTexture }[] = [], cm = c.cut ? p.media[c.cut.mediaId] : null;
     for (const { index, w } of list) {
       const r = prov.get(m, index); if (!r) { this.missed.push({ media: m, index }); continue; } if (!r.exact) this.inexact++;
       let cut: Src | null = null; if (cm) { const i = cutIndex(c, cm, index), k = prov.get(cm, i); if (!k) { this.missed.push({ media: cm, index: i }); continue; } if (!k.exact) this.inexact++; cut = k.src; }
       got.push({ s: r.src, w, cut });
     }
     if (!got.length) return dst;
+    if (got.length === 2 && c.speed.retime === 'flow' && !c.flowMediaId && this.half && got[0].s.key !== got[1].s.key && flowBlur(c, sec, p, fpsOf(m.fps)) <= 1) {
+      const fl = (this.flow ??= new Flow(gl, (k, s) => this.prog(k, s))), pic = (s: Src): Pic => { const u = this.upload(s); return { t: u.t, w: s.w, h: s.h, yuv: !!s.yuv, key: s.key }; }, [x, y] = got, A = pic(x.s), B = pic(y.s), k = y.w / (x.w + y.w), bl = flowBlur(c, sec, p, fpsOf(m.fps));
+      const t = fl.mix(A, B, k, bl).t, mask = x.cut && y.cut ? fl.mix(A, B, k, bl, [pic(x.cut), pic(y.cut)]).t : undefined; got.splice(0, 2, { s: { ...x.s, yuv: undefined }, w: 1, cut: mask ? x.cut : null, t, k: mask });
+    }
     const total = got.reduce((a, b) => a + b.w, 0), tf = c.tf;
     const q = this.use(this.prog('place', () => PLACE)), sw = m.w || got[0].s.w, sh = m.h || got[0].s.h;
     const pass = (scale: number, x: number, y: number, rot: number, dark: number, target: Fbo, crop: boolean, sx: number, sy: number, at = local, warp: M3 | null = null, share = 1) => {
@@ -282,7 +300,7 @@ export class Engine {
       this.f2(q, 'uAnc', crop ? val(tf.ax, at) * sw * scale : 0, crop ? val(tf.ay, at) * sh * scale : 0); this.f2(q, 'uFlip', (tf.flipH ? -1 : 1) * (sx < 0 ? -1 : 1), (tf.flipV ? -1 : 1) * (sy < 0 ? -1 : 1)); this.f1(q, 'uDark', dark);
       if (crop) this.f4(q, 'uCrop', val(tf.cl, at), val(tf.ct, at), val(tf.cr, at), val(tf.cb, at)); else this.f4(q, 'uCrop', 0, 0, 0, 0);
       for (const g of got) {
-        const t = this.upload(g.s), k = g.cut && crop ? this.upload(g.cut) : null; this.use(q); this.i1(q, 'uYuv', g.s.yuv ? 1 : 0); this.f1(q, 'uW', (g.w / total) * share); this.bind(q, 'uTex', 0, t.t[0]); this.bind(q, 'uUv', 1, t.t[1] ?? this.black); this.bind(q, 'uVv', 2, t.t[2] ?? this.black);
+        const t = g.t ? { t: [g.t] } : this.upload(g.s), k = g.cut && crop ? (g.k ? { t: [g.k] } : this.upload(g.cut)) : null; this.use(q); this.i1(q, 'uYuv', g.s.yuv ? 1 : 0); this.f1(q, 'uW', (g.w / total) * share); this.bind(q, 'uTex', 0, t.t[0]); this.bind(q, 'uUv', 1, t.t[1] ?? this.black); this.bind(q, 'uVv', 2, t.t[2] ?? this.black);
         this.i1(q, 'uCut', k ? (c.cut!.keep === 'person' ? 1 : 2) : 0); this.bind(q, 'uCutT', 3, k?.t[0] ?? this.black); if (k) { const l = this.loc(q, 'uCutP'); if (l) gl.uniform3f(l, Math.max(0.02, c.cut!.soft * 0.45), c.cut!.grow * 0.45, 0); } this.draw(q, target);
       }
       gl.disable(gl.BLEND);
@@ -364,7 +382,7 @@ export class Engine {
 
   /** Draw one frame of the project to the canvas. Check `missed` afterwards for source frames that were not ready. */
   render(p: Project, frame: number, prov: FrameProvider, opts: RenderOpts = {}): Tex {
-    this.missed = []; this.inexact = 0; this.used = 0;
+    this.missed = []; this.inexact = 0; this.used = 0; this.flow?.begin();
     let acc: Fbo = this.take(); const bg = hex(p.settings.bg); this.clear(acc, [...bg, 1]);
     const vis = p.tracks.filter((t) => t.kind !== 'audio' && !t.hidden); let skip = -1;
     for (let i = 0; i < vis.length; i++) {
@@ -398,6 +416,9 @@ export class Engine {
     if (x0 > 0 || x1 < 1) { gl.enable(gl.SCISSOR_TEST); gl.scissor(Math.round(x0 * this.W), 0, Math.round((x1 - x0) * this.W), this.H); }
     this.draw(q, null); gl.disable(gl.SCISSOR_TEST);
   }
+  private still: WebGLTexture | null = null;
+  /** Put a finished picture straight on screen. */
+  show(b: ImageBitmap) { const gl = this.gl; if (!this.still) { this.still = gl.createTexture()!; gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_2D, this.still); this.filter(); } gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_2D, this.still); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, b); const q = this.use(this.prog('copy', () => COPY)); this.f1(q, 'uFlipY', 1); this.bind(q, 'uTex', 0, this.still); this.draw(q, null); }
   private rb: Fbo | null = null;
   /** RGBA bytes, top row first, optionally scaled down. */
   read(t: Tex, w = this.W, h = this.H, into?: Uint8Array): Uint8Array {

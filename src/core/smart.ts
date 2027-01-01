@@ -37,7 +37,7 @@ export function autoEdit(p: Project, lib: Library, style: Style, media: Media[],
       if (src < len - 0.01) { q = place(q, c, v.id); q = setSpeed(q, c.id, { ...c.speed, points: c.speed.points.map((x) => ({ ...x, v: src / len })), retime: 'blend' }); const n = q.tracks.find((t) => t.id === v.id)!.clips.find((x) => x.id === c.id)!; q = { ...q, tracks: q.tracks.map((t) => (t.id === v.id ? { ...t, clips: t.clips.map((x) => (x.id === c.id ? { ...n, dur: e - s } : x)) } : t)) }; }
       else if (sp) { // keep the slot length: take as much source as the curve will use
         const pts = sp.speed!.points.map(([t, y, z]) => ({ t, v: y, e: z ?? ('linear' as const) })); let r = 0; for (let k = 0; k < 200; k++) { const t = (k + 0.5) / 200, j = pts.findIndex((x) => x.t > t), A = pts[j - 1], B = pts[j]; r += (A.v + (B.v - A.v) * ((t - A.t) / (B.t - A.t))) / 200; }
-        const need = Math.min(total, len * r); c.srcLen = Math.round(need * TICKS); c.srcIn = Math.round(window_(m, need, i) * TICKS); c.speed = { points: pts, retime: sp.speed!.retime, keepPitch: true, presetId: sp.id, name: sp.name }; q = place(q, c, v.id);
+        const need = Math.min(total, len * r); c.srcLen = Math.round(need * TICKS); c.srcIn = Math.round(window_(m, need, i) * TICKS); c.speed = { points: pts, retime: sp.speed!.retime, blur: sp.speed!.blur, keepPitch: true, presetId: sp.id, name: sp.name }; q = place(q, c, v.id);
       } else q = place(q, c, v.id);
     } else q = place(q, c, v.id);
     for (const id of [style.look, style.fx[i % style.fx.length]]) { const pr = lib.get(id); if (pr) q = applyPreset(q, pr, { selection: [c.id], playhead: s }).project; }

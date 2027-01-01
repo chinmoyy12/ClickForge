@@ -1,7 +1,7 @@
 import type { Ease, Preset } from '../../src/core/types';
 import type { Ops } from './kit';
 type P = NonNullable<Preset['speed']>;
-type R = [name: string, desc: string, tags: string, points: [number, number, Ease?][], o?: { retime?: P['retime']; pitch?: boolean; beat?: P['beat']; fx?: Ops }];
+type R = [name: string, desc: string, tags: string, points: [number, number, Ease?][], o?: { retime?: P['retime']; blur?: number; pitch?: boolean; beat?: P['beat']; fx?: Ops }];
 const s: Ease = 'inOut', x: Ease = [0.8, 0, 0.2, 1];
 export const SPEED: Record<string, R[]> = {
   Velocity: [
@@ -35,8 +35,8 @@ export const SPEED: Record<string, R[]> = {
     ['Staircase', 'Four steps, each faster', 'steps staircase build', [[0, 0.5, 'hold'], [0.25, 1, 'hold'], [0.5, 2, 'hold'], [0.75, 4, 'hold'], [1, 4]]],
   ],
   'Slow motion': [
-    ['Smooth Slow 50%', 'Half speed with blended frames', 'slow motion half smooth', [[0, 0.5], [1, 0.5]], { retime: 'blend' }],
-    ['Slow 25%', 'Quarter speed; best from 100 or 120 fps footage', 'slow motion quarter', [[0, 0.25], [1, 0.25]], { retime: 'blend' }],
+    ['Smooth Slow 50%', 'Half speed with new in-between frames', 'slow motion half smooth', [[0, 0.5], [1, 0.5]], { retime: 'blend' }],
+    ['Slow 25%', 'Quarter speed with new in-between frames', 'slow motion quarter', [[0, 0.25], [1, 0.25]], { retime: 'blend' }],
     ['Cinema 80%', 'Barely slowed, for calm movement', 'cinematic subtle slow', [[0, 0.8], [1, 0.8]], { retime: 'blend' }],
     ['Bullet Time', 'Rushes in, almost stops, rushes out', 'bullet time matrix freeze', [[0, 3, 'expoOut'], [0.25, 0.08, 'linear'], [0.75, 0.08, 'expoIn'], [1, 3]], { retime: 'blend' }],
     ['Slow with Dream Glow', 'Half speed and soft diffusion', 'slow dreamy glow wedding', [[0, 0.5], [1, 0.5]], { retime: 'blend', fx: [['dream', { amount: 0.6, radius: 50 }]] }],

@@ -39,7 +39,21 @@ Open **Tools** or press Shift+T. Select a clip, then click a tool. If a tool doe
 - **Cut out the person** and **Put text behind the person** run on your computer and take a while on long clips.
 - **Camera.** Add a camera move, then set a different **Depth** on each layer to see them slide past each other.
 
+## The render line
+
+The thin line under the ruler shows how each part will play.
+
+- **No colour**: plain footage
+- **Yellow**: has effects, and plays live
+- **Red**: too heavy for this computer to play live
+- **Green**: rendered and ready
+
+Press **Enter** to render between the in and out points (I and O), or everything if none are set. The white marker shows where rendering has got to. Red parts also render by themselves when you pause for a moment. Editing a clip clears only the frames it touches.
+
 ## Speed
+
+Choose **Optical flow** under Quality in the Speed tab for real in-between frames. **Motion blur** at 50% looks like a normal camera shutter.
+
 
 Choose a speed preset, or open the Speed tab and click the curve to add points. Below the zero line plays backwards. For slow motion from normal footage, use **Make in-between frames**; it estimates movement and can smear on fast or crossing motion.
 

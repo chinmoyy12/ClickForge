@@ -20,3 +20,6 @@ export function base(t: Tool): ToolCtx {
   if (/^time\./.test(t.id) && t.need !== 'many') ids = [a.id].concat([]) && [b.id]; if (t.g === 'camera' && t.need === 'none') { p = mapClip(p, a.id, (c) => ({ ...c, tf: { ...c.tf, z: 0.8, sx: 1.6, sy: 1.6 } })); ids = []; } if (t.id === 'layer.down') ids = [b.id];
   return { p, ids, frame: 22, levels: Array.from({ length: 400 }, (_, i) => Array.from({ length: 8 }, (_x, k) => Math.max(0, Math.sin(i / (4 + k)) ** 4))) };
 }
+
+/** For pictures only: the tool on a bright building instead of a dark shirt, except where a person is the point. */
+export function dress(t: Tool, x: ToolCtx) { if (/cutout|track/.test(t.id) || /person|face/.test(t.tags)) return x; const m = x.p.media.m_figure; const back = x.p.media.m_ridge; if (m) m.builtin = 'cafe'; if (back) back.builtin = 'city'; if (t.g === 'mask') x.p = { ...x.p, tracks: x.p.tracks.map((k) => (k.id === 't0' ? { ...k, hidden: true } : k)) }; return x; }

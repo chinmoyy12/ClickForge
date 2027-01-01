@@ -28,7 +28,7 @@ export type FxInst = {
 export type AudioFx = { id: string; presetId?: string; name: string; on: boolean; mix: number; chain: { node: string; p: Record<string, number> }[] };
 
 export type SpeedPoint = { t: number; v: number; e: Ease };
-export type Speed = { points: SpeedPoint[]; retime: 'sample' | 'blend' | 'flow'; keepPitch: boolean; presetId?: string; name?: string };
+export type Speed = { points: SpeedPoint[]; retime: 'sample' | 'blend' | 'flow'; /** Motion blur along the movement, with optical flow. 0.5 is a normal film shutter. */ blur?: number; keepPitch: boolean; presetId?: string; name?: string };
 
 /** Outlines shared by masks and shape layers. */
 export type Outline = 'rect' | 'ellipse' | 'linear' | 'band' | 'polygon' | 'star' | 'heart' | 'drop' | 'cross' | 'arrow' | 'chevron' | 'bubble' | 'cloud' | 'burst' | 'gear' | 'crescent' | 'leaf' | 'blob' | 'bolt' | 'ring' | 'pie' | 'tri' | 'para' | 'trapezoid' | 'line' | 'wave' | 'spiral' | 'path';
@@ -122,7 +122,7 @@ export type Preset = {
   fx?: { fx: string; p: Record<string, PresetValue> }[]; intensity?: number;
   tr?: { fx: string; p: Record<string, PresetValue>; ease: Ease };
   text?: { sample: string; style: Partial<TextStyle>; anim: Partial<TextAnim>; pos?: [number, number]; fx?: { fx: string; p: Record<string, PresetValue> }[] };
-  speed?: { points: [number, number, Ease?][]; retime: Speed['retime']; keepPitch: boolean; beat?: 'pulse' | 'step'; fx?: { fx: string; p: Record<string, PresetValue> }[] };
+  speed?: { points: [number, number, Ease?][]; retime: Speed['retime']; blur?: number; keepPitch: boolean; beat?: 'pulse' | 'step'; fx?: { fx: string; p: Record<string, PresetValue> }[] };
   audio?: { chain?: { node: string; p: Record<string, number> }[]; sfx?: { type: string; p: Record<string, number> }; fade?: { in?: number; out?: number }; duck?: number; gain?: [number, number, Ease?][] };
   custom?: boolean; pack?: string;
 };

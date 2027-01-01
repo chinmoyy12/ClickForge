@@ -1,7 +1,9 @@
 # Known limits
 
-- **Not yet run on a PC with a graphics card.** The installer and the installed app are tested on a GitHub Windows machine that draws in software. Real graphics cards, displays, sound devices and hardware encoders still need testing.
-- **Preview speed on a graphics card is unmeasured.** The brief's target is 1080p at 30 fps with three effects. Only software rendering was available. Lower the preview quality if playback drops frames.
+- **Tried on one real laptop** (Windows 11, RTX 3050), and on a GitHub Windows machine that draws in software. AMD cards and older Intel graphics are untested.
+- **Preview speed depends on the graphics card.** Use **Check this computer** in Settings. Red parts of the render line need a moment to render before they play smoothly.
+- **Optical flow** estimates movement. Water, smoke, crossing limbs and very fast movement over a busy background can still smear. Footage shot at 60 fps or more gives it more to work with.
+- **Rendered previews** live in memory, up to 900 MB, and are gone when you close the app.
 - **No speech recognition.** Captions come from a pasted script or an SRT or VTT file. `captionProviders` in `src/core/smart.ts` is the place to add a transcription service.
 - **Tracking** follows a point or a patch of picture. It loses things that turn away, get covered or blur heavily, and it does not track a surface in perspective.
 - **Cut out the person** works best with one or two people facing the camera, near it. Hair and fast hands have soft or rough edges. It finds people only, not objects.

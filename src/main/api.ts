@@ -7,9 +7,9 @@ import type { Project } from '../core/types';
 export type ProxyEvent = { id: string; done: number; total: number; ready: boolean; error?: string };
 export type ExportEvent = { id: string; name: string; state: 'waiting' | 'running' | 'done' | 'failed' | 'cancelled'; progress?: Progress; result?: Result; error?: string; out: string; thumb?: string };
 export type Lut = { id: string; name: string; size: number; data: string };
-export type Settings = { proxy: number; favourites: string[]; recent: string[]; used: Record<string, number>; recentFiles: { path: string; name: string; at: number }[]; hw: string; tips: boolean; volume: number; lastDir?: string };
+export type Settings = { proxy: number; favourites: string[]; recent: string[]; used: Record<string, number>; recentFiles: { path: string; name: string; at: number }[]; hw: string; tips: boolean; volume: number; /** Glass level */ look: 'auto' | 'full' | 'light' | 'solid'; /** Largest preview size while playing */ top: number; /** Render heavy parts while idle */ bgRender: boolean; /** Version whose launch animation was shown in full */ intro: string; lastDir?: string };
 export interface Api {
-  platform: string; version: string;
+  platform: string; version: string; intro: 'full' | 'quick' | 'none';
   pathOf(f: File): string;
   settings(): Promise<Settings>; saveSettings(s: Partial<Settings>): Promise<void>;
   pickMedia(): Promise<string[]>; importFiles(paths: string[]): Promise<{ media: Media[]; errors: string[] }>;
@@ -18,7 +18,7 @@ export interface Api {
   frames(m: Media, short: number, list: number[]): Promise<(Uint8Array | null)[]>;
   still(m: Media): Promise<Uint8Array>; pcm(m: Media): Promise<ArrayBuffer>;
   relink(m: Media): Promise<Media | null>;
-  scenes(m: Media): Promise<number[]>; flow(m: Media, srcIn: number, srcLen: number, factor: number, id: string): Promise<Media>;
+  scenes(m: Media): Promise<number[]>;
   presets(): Promise<{ builtin: Preset[]; user: Preset[]; problems: string[] }>; saveUserPresets(l: Preset[]): Promise<void>; exportPack(l: Preset[]): Promise<string | null>; importPack(): Promise<Preset[] | null>;
   importLut(): Promise<Lut | null>; pickSrt(): Promise<string | null>;
   open(path?: string): Promise<{ path: string; json: string } | null>; save(json: string, path: string | null, name: string): Promise<string | null>;

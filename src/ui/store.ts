@@ -14,6 +14,7 @@ export type Toast = { id: number; kind: 'ok' | 'warn' | 'error'; text: string; a
 export type Draw = { mode: UiTool; pts: number[]; clipId?: string };
 type Hist = { p: Project; label: string };
 export type State = {
+  lookDown: boolean; /** Demo clips came with this copy */ demo: boolean; /** Goes up when the rendered preview changes */ renderRev: number; rendering: { done: number; total: number; at: number; auto: boolean; fps: number } | null; replay: number;
   project: Project; past: Hist[]; future: Hist[]; path: string | null; savedRef: Project | null; savedAt: number; autosavedAt: number; coalesce: string | null; coalesceAt: number;
   sel: string[]; cut: string | null; playhead: number; playing: boolean; zoom: number; snap: boolean; ripple: boolean; loop: boolean; compare: boolean; compareX: number; guides: 'none' | 'safe' | 'thirds'; quality: 'auto' | 1080 | 540 | 270; tool: 'select' | 'blade' | 'slip';
   section: Section; tab: Tab; workspace: 'edit' | 'colour' | 'sound'; query: string; graph: boolean; dialog: null | 'export' | 'project' | 'palette' | 'settings' | 'shortcuts' | 'montage' | 'captions'; styleId: string | null; toasts: Toast[]; lib: Library; libRev: number; settings: Settings; jobs: Record<string, ExportEvent>;
@@ -21,8 +22,9 @@ export type State = {
   draw: Draw | null; maskSel: string | null; keys: boolean; work: { label: string; p: number } | null;
 };
 export const useStore = create<State>(() => ({
+  lookDown: false, demo: false, renderRev: 0, rendering: null, replay: 0,
   project: newProject(), past: [], future: [], path: null, savedRef: null, savedAt: 0, autosavedAt: 0, coalesce: null, coalesceAt: 0, sel: [], cut: null, playhead: 0, playing: false, zoom: 4, snap: true, ripple: true, loop: false, compare: false, compareX: 0.5, guides: 'none', quality: 'auto', tool: 'select',
-  section: 'edits', tab: 'basic', workspace: 'edit', query: '', graph: false, dialog: null, styleId: null, toasts: [], lib: new Library(), libRev: 0, settings: { proxy: 720, favourites: [], recent: [], used: {}, recentFiles: [], hw: 'none', tips: true, volume: 1 }, jobs: {}, proxy: {}, peaks: {}, perf: { fps: 0, ms: 0, drop: 0 }, busy: null, clipboard: null, attrs: null, preview: null, draw: null, maskSel: null, keys: false, work: null,
+  section: 'edits', tab: 'basic', workspace: 'edit', query: '', graph: false, dialog: null, styleId: null, toasts: [], lib: new Library(), libRev: 0, settings: { proxy: 720, favourites: [], recent: [], used: {}, recentFiles: [], hw: 'none', tips: true, volume: 1, look: 'auto', top: 1080, bgRender: true, intro: '' }, jobs: {}, proxy: {}, peaks: {}, perf: { fps: 0, ms: 0, drop: 0 }, busy: null, clipboard: null, attrs: null, preview: null, draw: null, maskSel: null, keys: false, work: null,
 }));
 export const get = useStore.getState, set = useStore.setState;
 let tid = 0;
@@ -42,6 +44,8 @@ const jump = (from: 'past' | 'future') => { const s = get(), l = s[from]; if (!l
 export const undo = () => { const l = get().past; if (l.length) { const n = l[l.length - 1].label; jump('past'); toast(`Undid: ${n}`); } };
 export const redo = () => { const l = get().future; if (l.length) { const n = l[l.length - 1].label; jump('future'); toast(`Redid: ${n}`); } };
 export const isDirty = (s: State) => s.project !== s.savedRef && (s.past.length > 0 || s.savedRef !== null) && s.project.tracks.some((t) => t.clips.length);
+/** The playhead for panels: exact when paused, a few times a second while playing, so playback never redraws whole panels. */
+export const calmPh = (s: State) => (s.playing ? s.playhead - (s.playhead % 6) : s.playhead);
 export const saveSettings = (p: Partial<Settings>) => { set((s) => ({ settings: { ...s.settings, ...p } })); void cf.saveSettings(p); };
 export const clipOf = (s: State) => (s.sel.length ? find(s.project, s.sel[s.sel.length - 1])?.clip ?? null : null);
 

@@ -1,7 +1,10 @@
 # Builds the installer on Windows, installs it, drives the installed app, and publishes it when the tag starts with v.
 name: Windows installer
 on:
-  push: { tags: ['v*'] }
+  push:
+    tags: ['v*']
+    branches: [main]
+    paths: [src/**, presets/**, public/**, package.json, tools/dist.mjs, tests/windows.mjs, .github/workflows/windows.yml]
   workflow_dispatch:
 permissions: { contents: write }
 jobs:
@@ -27,8 +30,15 @@ jobs:
           Start-Process $f -ArgumentList '/S','/D=D:\CLICKFORGE' -Wait
           Get-ChildItem D:\CLICKFORGE | Select-Object Name, Length
           if (!(Test-Path D:\CLICKFORGE\ClickForge.exe)) { throw 'ClickForge.exe was not installed' }
+      - name: Make test clips
+        run: |
+          New-Item -ItemType Directory -Force D:\clips | Out-Null
+          $f = "$pwd\vendor\win32\ffmpeg.exe"; $i = 0
+          foreach ($s in 'testsrc2=s=720x1280:r=30:d=5', 'mandelbrot=s=720x1280:r=30', 'gradients=s=720x1280:r=30:d=5:speed=0.05', 'cellauto=s=720x1280:r=30') { $i++; & $f -v error -y -f lavfi -i $s -t 5 -c:v libx264 -pix_fmt yuv420p "D:\clips\$i clip.mp4" }
+          & $f -v error -y -f lavfi -i "sine=f=220:d=20" -af "volume='if(lt(mod(t,0.5),0.08),1,0.1)':eval=frame" -c:a aac "D:\clips\5 song.m4a"
+          Get-ChildItem D:\clips
       - name: Drive the installed app
-        env: { CLICKFORGE_SOFT_GL: '1', CLICKFORGE_DATA: 'D:\cf-data' }
+        env: { CLICKFORGE_SOFT_GL: '1', CLICKFORGE_NO_INTRO: '1', CLICKFORGE_DATA: 'D:\cf-data', CLICKFORGE_SAMPLES: 'D:\clips' }
         run: |
           $env:CLICKFORGE_FFPROBE = "$pwd\vendor\win32\ffprobe.exe"
           New-Item -ItemType Directory -Force test-output | Out-Null
@@ -56,7 +66,8 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          $files = (Get-ChildItem release/ClickForge-Setup-*.exe).FullName, 'release/SHA256SUMS.txt', 'test-output/windows.png', 'test-output/windows.json'
+          Copy-Item (Get-ChildItem release/ClickForge-Setup-*.exe).FullName release/ClickForge-Setup.exe # same name every time, so the README link always gets the newest
+          $files = (Get-ChildItem release/ClickForge-Setup-*.exe).FullName, 'release/ClickForge-Setup.exe', 'release/SHA256SUMS.txt', 'test-output/windows.png', 'test-output/windows.json'
           gh release view $env:GITHUB_REF_NAME 2>$null
           if ($LASTEXITCODE -eq 0) { gh release upload $env:GITHUB_REF_NAME @files --clobber } else { gh release create $env:GITHUB_REF_NAME @files --title "ClickForge $($env:GITHUB_REF_NAME.TrimStart('v'))" --notes-file docs/RELEASE_NOTES.md }
           exit $LASTEXITCODE

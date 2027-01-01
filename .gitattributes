@@ -1,0 +1,12 @@
+* text=auto eol=lf
+*.webp binary
+*.gif binary
+*.png binary
+*.ico binary
+*.mp4 binary
+*.m4a binary
+*.woff2 binary
+*.ttf binary
+*.wasm binary
+*.tflite binary
+presets/*.json linguist-generated

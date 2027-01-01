@@ -11,6 +11,8 @@ import { MediaCache } from './media';
 
 if (process.env.CLICKFORGE_DATA) app.setPath('userData', process.env.CLICKFORGE_DATA);
 if (process.env.CLICKFORGE_SOFT_GL) for (const [k, v] of [['use-angle', 'swiftshader'], ['enable-unsafe-swiftshader', ''], ['ignore-gpu-blocklist', '']]) app.commandLine.appendSwitch(k, v);
+// laptops with two graphics chips: draw on the faster one
+app.commandLine.appendSwitch('force_high_performance_gpu');
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 const root = path.join(__dirname, '..'), data = () => app.getPath('userData'), res = (...p: string[]) => (app.isPackaged ? path.join(process.resourcesPath, ...p) : path.join(root, ...p));
 let win: BrowserWindow | null = null, cache: MediaCache, dirty = false, closing = false, pendingFile: string | null = null;
@@ -24,13 +26,13 @@ process.on('uncaughtException', (e) => log('error', `main: ${e.stack}`)); proces
 function writeSafe(file: string, text: string) { const t = `${file}.tmp`; const fd = fs.openSync(t, 'w'); fs.writeSync(fd, text); fs.fsyncSync(fd); fs.closeSync(fd); fs.renameSync(t, file); }
 const readJson = <T,>(f: string, d: T): T => { if (!fs.existsSync(f)) return d; try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { log('warn', `${f} could not be read: ${e}`); return d; } };
 
-const DEF: Settings = { proxy: 720, favourites: [], recent: [], used: {}, recentFiles: [], hw: 'none', tips: true, volume: 1 };
+const DEF: Settings = { proxy: 720, favourites: [], recent: [], used: {}, recentFiles: [], hw: 'none', tips: true, volume: 1, look: 'auto', top: 1080, bgRender: true, intro: '' };
 let settings: Settings = DEF; const setFile = () => path.join(data(), 'settings.json');
 const patch = (s: Partial<Settings>) => { settings = { ...settings, ...s }; writeSafe(setFile(), JSON.stringify(settings, null, 1)); };
 const VIDEO = ['mp4', 'mov', 'mkv', 'webm', 'avi', 'm4v', 'mts', 'm2ts', '3gp', 'wmv'], AUDIO = ['mp3', 'wav', 'aac', 'm4a', 'flac', 'ogg', 'opus', 'wma'], IMAGE = ['jpg', 'jpeg', 'png', 'webp', 'tif', 'tiff', 'bmp'];
 
 function create() {
-  win = new BrowserWindow({ width: 1560, height: 940, minWidth: 1080, minHeight: 640, backgroundColor: '#1b1b1b', show: false, title: 'ClickForge', titleBarStyle: 'hidden', ...(process.platform !== 'darwin' ? { titleBarOverlay: { color: '#262626', symbolColor: '#d8d8d8', height: 43 } } : {}), icon: res('build', 'icon.png'), webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false, spellcheck: false, additionalArguments: [`--cf-version=${app.getVersion()}`] } });
+  win = new BrowserWindow({ width: 1560, height: 940, minWidth: 1080, minHeight: 640, backgroundColor: '#131313', show: false, title: 'ClickForge', titleBarStyle: 'hidden', ...(process.platform !== 'darwin' ? { titleBarOverlay: { color: '#00000000', symbolColor: '#e6e6e6', height: 43 } } : {}), icon: res('build', 'icon.png'), webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false, spellcheck: false, additionalArguments: [`--cf-version=${app.getVersion()}`, `--cf-intro=${process.env.CLICKFORGE_NO_INTRO ? 'none' : settings.intro ? 'quick' : 'full'}`] } });
   win.once('ready-to-show', () => { if (!process.env.CLICKFORGE_HIDDEN) win?.show(); });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.webContents.on('render-process-gone', (_e, d) => { log('error', `editor window stopped: ${d.reason}`); if (d.reason !== 'clean-exit' && !closing) { win?.reload(); } });
@@ -56,14 +58,14 @@ h('settings', () => settings); h('saveSettings', patch);
 h('pickMedia', () => pick({ title: 'Import media', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Media', extensions: [...VIDEO, ...AUDIO, ...IMAGE] }, { name: 'All files', extensions: ['*'] }] }));
 let mid = 0;
 h('importFiles', async (paths: string[]) => { const media: Media[] = [], errors: string[] = []; const list = paths.flatMap((p) => (fs.existsSync(p) && fs.statSync(p).isDirectory() ? fs.readdirSync(p).filter((f) => [...VIDEO, ...AUDIO, ...IMAGE].includes(path.extname(f).slice(1).toLowerCase())).map((f) => path.join(p, f)) : [p])); for (const p of list) { try { media.push(await probe(p, `m_${Date.now().toString(36)}_${mid++}`)); } catch (e: any) { errors.push(e.message); log('warn', `import ${p}: ${e.message}`); } } return { media, errors }; });
-h('samples', () => { const d = res('samples'); return fs.existsSync(d) ? fs.readdirSync(d).filter((f) => /\.(mp4|wav|m4a)$/.test(f)).sort().map((f) => path.join(d, f)) : []; });
+h('samples', () => { const d = process.env.CLICKFORGE_SAMPLES ?? res('samples'); return fs.existsSync(d) ? fs.readdirSync(d).filter((f) => /\.(mp4|wav|m4a)$/.test(f)).sort().map((f) => path.join(d, f)) : []; });
 /** Start proxies for a project's media; returns ids of files that are gone. */
 h('ensure', (list: Media[], short: number) => { const missing: string[] = []; for (const m of list) { if (!fs.existsSync(m.path)) { missing.push(m.id); continue; } if (m.kind === 'video') cache.proxy(m as Probed, short); } return missing; });
 h('frames', (m: Media, short: number, list: number[]) => cache.frames(m as Probed, short, list));
 h('still', async (m: Media) => fs.readFileSync(await cache.still(m)));
 h('pcm', async (m: Media) => { const b = fs.readFileSync(await cache.pcm(m)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); });
 h('relink', async (m: Media) => { const [f] = await pick({ title: `Find ${m.name}`, properties: ['openFile'] }); if (!f) return null; const n = await probe(f, m.id); if (n.kind !== m.kind) throw new MediaError(`${path.basename(f)} is ${n.kind === 'audio' ? 'an audio' : n.kind === 'image' ? 'an image' : 'a video'} file, but ${m.name} was ${m.kind}.`); return n; });
-h('scenes', (m: Media) => cache.scenes(m)); h('flow', (m: Media, a: number, l: number, f: number, id: string) => cache.flow(m, a, l, f, id, (p) => sendUi('flow', { id, p })));
+h('scenes', (m: Media) => cache.scenes(m));
 
 /** Tracking and cut-out jobs, one at a time, each in a hidden window that is closed afterwards. */
 let work: { win: BrowserWindow; fail: (m: string) => void } | null = null;

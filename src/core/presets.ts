@@ -146,7 +146,7 @@ function apply(p: Project, pr: Preset, ctx: Ctx): Applied {
     else if (pr.cat === 'text') q = mapClip(q, c.id, (x) => ({ ...x, name: x.name, text: { text: x.text!.text, style: { ...defStyle(), ...pr.text!.style }, anim: { ...defTextAnim(), ...pr.text!.anim }, presetId: pr.id }, fx: [...x.fx.filter((f) => !f.id.startsWith('txt')), ...(pr.text!.fx ? [{ ...makeFx(pr, x.dur, fps, pr.text!.fx), id: uid('txt') }] : [])] }));
     else if (pr.cat === 'speed') {
       const now = find(q, c.id)!.clip, pts = speedPoints(pr, q, now);
-      q = setSpeed(q, c.id, { points: pts, retime: pr.speed!.retime, keepPitch: pr.speed!.keepPitch, presetId: pr.id, name: pr.name });
+      q = setSpeed(q, c.id, { points: pts, retime: pr.speed!.retime, blur: pr.speed!.blur, keepPitch: pr.speed!.keepPitch, presetId: pr.id, name: pr.name });
       q = mapClip(q, c.id, (x) => ({ ...x, fx: [...x.fx.filter((f) => !f.id.startsWith('spd')), ...(pr.speed!.fx ? [{ ...makeFx(pr, x.dur, fps, pr.speed!.fx), id: uid('spd') }] : [])] }));
     } else if (pr.cat === 'audio') {
       const a = pr.audio!;
@@ -166,7 +166,7 @@ function apply(p: Project, pr: Preset, ctx: Ctx): Applied {
 /** Warn when a slow section has fewer source frames than the timeline needs. */
 export function slowWarning(p: Project, clips: Clip[]): string {
   for (const c of clips) {
-    const m: Media | undefined = c.mediaId ? p.media[c.mediaId] : undefined; if (!m || m.kind !== 'video') continue;
+    const m: Media | undefined = c.mediaId ? p.media[c.mediaId] : undefined; if (!m || m.kind !== 'video' || c.speed.retime === 'flow') continue;
     const slowest = Math.min(...c.speed.points.map((x) => Math.abs(x.v)).filter((v) => v > 0.001)), have = fpsOf(m.fps) * slowest, need = fpsOf(p.settings.fps);
     if (have < need * 0.6) return `. This clip is ${Math.round(fpsOf(m.fps))} fps, so its slowest part shows about ${Math.max(1, Math.round(have))} real frames a second`;
   }

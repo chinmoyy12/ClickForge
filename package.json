@@ -1,6 +1,6 @@
 {
  "name": "clickforge",
- "version": "1.2.0",
+ "version": "1.3.0",
  "private": true,
  "dependencies": {
   "@fontsource-variable/archivo": "^6.0.1",
@@ -67,7 +67,8 @@
   "vendor": "node tools/vendor.mjs",
   "test:exports": "sh tests/run.sh tests/exports.ts",
   "report": "node tools/report.mjs",
-  "site": "vite build -c vite.site.ts"
+  "site": "vite build -c vite.site.ts",
+  "test:flow": "sh tests/run.sh tests/flow.ts"
  },
  "repository": {
   "type": "git",

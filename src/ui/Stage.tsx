@@ -1,6 +1,6 @@
 /** Everything drawn on top of the picture: layer handles, mask outlines, effect points, the pen and the tracker. */
 import { useState } from 'react'; import { isAnim, setVal, val } from '../core/anim'; import { at3, baseSize, flat, inv3, layerMatrix, place3d, type M3 } from '../core/matrix'; import { find, mapClip } from '../core/ops'; import { pathAt } from '../core/paths'; import type { Anim, Clip, Mask, Project } from '../core/types'; import { FX } from '../gl/fx'; import { maskContours, shapeBounds } from '../gl/shape'; import { textBounds } from '../gl/text';
-import { updClip } from './actions'; import { Btn } from './controls'; import { player } from './player'; import { clipOf, commit, get, set, useStore } from './store'; import { drawPrompt, finishDraw, heal } from './toolrun';
+import { updClip } from './actions'; import { Btn } from './controls'; import { player } from './player'; import { calmPh, clipOf, commit, get, set, useStore } from './store'; import { drawPrompt, finishDraw, heal } from './toolrun';
 
 let meas: CanvasRenderingContext2D | null = null; const g2 = () => (meas ??= document.createElement('canvas').getContext('2d')!);
 /** Corners of a layer in frame fractions, following parents, tilt and the camera. Null when it has no box or is behind the viewer. */
@@ -63,7 +63,7 @@ function Drawing({ w, h }: { w: number; h: number }) {
 }
 
 export function Overlay({ w, h }: { w: number; h: number }) {
-  const c = useStore(clipOf), p = useStore((s) => s.project), ph = useStore((s) => s.playhead), playing = useStore((s) => s.playing), draw = useStore((s) => s.draw), tab = useStore((s) => s.tab); if (draw) return playing ? null : <Drawing w={w} h={h} />;
+  const c = useStore(clipOf), p = useStore((s) => s.project), ph = useStore(calmPh), playing = useStore((s) => s.playing), draw = useStore((s) => s.draw), tab = useStore((s) => s.tab); if (draw) return playing ? null : <Drawing w={w} h={h} />;
   if (!c || playing || ph < c.start || ph >= c.start + c.dur || find(p, c.id)?.track.locked) return null; const masks = tab === 'mask' && c.masks.length > 0;
   return <svg className="stage-ui" width={w} height={h}>{masks ? <Masks c={c} p={p} ph={ph} w={w} h={h} /> : !['audio', 'sfx', 'adjust', 'color', 'camera'].includes(c.kind) && <Layer c={c} p={p} ph={ph} w={w} h={h} />}{tab === 'effects' && <Points c={c} t={ph - c.start} w={w} h={h} />}</svg>;
 }

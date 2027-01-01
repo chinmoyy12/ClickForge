@@ -23,7 +23,7 @@ src/render   export job, and tracking and person cut-out, each in a separate hid
 src/ui       editor interface
 presets      the library, as JSON
 site         the web demo: the same engine and presets in a browser page
-tools        builders for presets, thumbnails, samples, fonts and the installer
+tools        builders for presets, thumbnails, test clips, fonts and the installer
 tests        unit, preset, export and UI tests
 ```
 
@@ -46,6 +46,14 @@ Every value on a clip is a number or a list of keys, plus optional modifiers. `v
 ## Tools
 
 `src/core/tools.ts` lists every tool. Most are a function from project to project, so they can be tested without a window and undo as one step. A few open a mode on the picture instead, such as the pen.
+
+## Optical flow
+
+`src/gl/flow.ts` estimates movement between two source frames with WebGL: feature pictures at several sizes, a search from coarse to fine, Lucas-Kanade refinement, and a vote among similar neighbours, forwards and backwards. Where the two directions disagree, a pixel is taken only from the frame that shows it. Results are kept while a slow shot stays between the same two frames. `tests/flow.ts` compares rebuilt frames with real ones.
+
+## Rendered preview
+
+`src/ui/rendered.ts` files each finished frame under the identity of everything that shaped it: clips, transitions, settings, beats. Projects are never changed in place, so an edit gives new identities to the touched clips only, and undo restores the old ones.
 
 ## Speed curves
 

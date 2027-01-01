@@ -6,7 +6,7 @@ import { NODES } from '../src/audio/dsp';
 import { SFX_PARAMS } from '../src/audio/sfx';
 import { FX } from '../src/gl/fx';
 import { TR } from '../src/gl/transitions';
-import { AUDIO } from './recipes/audio'; import { COLOR } from './recipes/color'; import { SPEED } from './recipes/speed'; import { TEXT } from './recipes/text'; import { TRANSITIONS } from './recipes/transitions'; import { TREND } from './recipes/trend'; import { VIDEO } from './recipes/video'; import { MORE_TRANSITIONS } from './recipes/more-transitions'; import { MORE_VIDEO } from './recipes/more-video'; import { MORE_AUDIO } from './recipes/more-audio'; import { MORE_COLOR, MORE_SPEED } from './recipes/more-looks';
+import { AUDIO } from './recipes/audio'; import { COLOR } from './recipes/color'; import { SPEED } from './recipes/speed'; import { TEXT } from './recipes/text'; import { TRANSITIONS } from './recipes/transitions'; import { TREND } from './recipes/trend'; import { VIDEO } from './recipes/video'; import { MORE_TRANSITIONS } from './recipes/more-transitions'; import { MORE_VIDEO } from './recipes/more-video'; import { MORE_AUDIO } from './recipes/more-audio'; import { VELOCITY } from './recipes/velocity'; import { MORE_COLOR, MORE_SPEED } from './recipes/more-looks';
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const all: Preset[] = [];
@@ -29,11 +29,13 @@ video(VIDEO); transitions(TRANSITIONS);
 const colors = (set: typeof COLOR) => { for (const [fam, rows] of Object.entries(set)) for (const [name, desc, tags, g, extra] of rows) { const fx = mk([['grade', g], ...(extra ?? [])]); all.push({ ...base('color', fam, name, desc, tags), uses: fx.map((x) => x.fx), params: params(fx), fx }); } };
 colors(COLOR);
 for (const [fam, rows] of Object.entries(TEXT)) for (const [name, desc, tags, sample, style, anim, pos, fx] of rows) all.push({ ...base('text', fam, name, desc, tags, 3), media: ['text'], uses: ['text', ...(fx ?? []).map((x) => x[0])], params: [{ op: 0, key: 'size', label: 'Size', type: 'number', min: 12, max: 400, default: style.size ?? 96 }, { op: 0, key: 'inDur', label: 'Entrance s', type: 'number', min: 0, max: 5, default: anim.inDur ?? 0.5 }, { op: 0, key: 'outDur', label: 'Exit s', type: 'number', min: 0, max: 5, default: anim.outDur ?? 0.4 }, { op: 0, key: 'stagger', label: 'Stagger', type: 'number', min: 0, max: 1, default: anim.stagger ?? 0.5 }, { op: 0, key: 'amount', label: 'Motion amount', type: 'number', min: 0, max: 3, default: anim.amount ?? 1 }], text: { sample, style, anim, ...(pos ? { pos } : {}), ...(fx ? { fx: mk(fx) } : {}) } });
-const speeds = (set: typeof SPEED) => { for (const [fam, rows] of Object.entries(set)) for (const [name, desc, tags, points, o] of rows) all.push({ ...base('speed', fam, name, desc, tags), media: ['video', 'audio'], uses: ['speed', ...(o?.fx ?? []).map((x) => x[0])], params: points.map(([, v], i) => ({ op: 0, key: `points.${i}`, label: `Point ${i + 1} speed`, type: 'number', min: -10, max: 10, default: v })), speed: { points, retime: o?.retime ?? 'sample', keepPitch: o?.pitch ?? true, ...(o?.beat ? { beat: o.beat } : {}), ...(o?.fx ? { fx: mk(o.fx) } : {}) } }); };
+/** Shots that slow down are rebuilt with optical flow; ones that also rush get shutter blur. */
+const FLOW: Record<string, number> = { Velocity: 0.5, Ramps: 0.5, Trending: 0.5, 'Slow motion': 0, 'Reverse and freeze': 0.25 };
+const speeds = (set: typeof SPEED) => { for (const [fam, rows] of Object.entries(set)) for (const [name, desc, tags, points, o] of rows) all.push({ ...base('speed', fam, name, desc, tags), media: ['video', 'audio'], uses: ['speed', ...(o?.fx ?? []).map((x) => x[0])], params: points.map(([, v], i) => ({ op: 0, key: `points.${i}`, label: `Point ${i + 1} speed`, type: 'number', min: -10, max: 10, default: v })), speed: { points, ...(o?.retime === 'blend' && FLOW[fam] !== undefined ? { retime: 'flow' as const, ...(FLOW[fam] ? { blur: FLOW[fam] } : {}) } : { retime: o?.retime ?? 'sample', ...(o?.blur ? { blur: o.blur } : {}) }), keepPitch: o?.pitch ?? true, ...(o?.beat ? { beat: o.beat } : {}), ...(o?.fx ? { fx: mk(o.fx) } : {}) } }); };
 speeds(SPEED);
 audio(AUDIO);
 // Added in 1.1. Kept last so the thumbnails of older presets, which saved projects and packs refer to, keep their place.
-const before = all.length; video(MORE_VIDEO); transitions(MORE_TRANSITIONS); audio(MORE_AUDIO); colors(MORE_COLOR); speeds(MORE_SPEED); for (const p of all.slice(before)) p.tags.push('new');
+const before = all.length; video(MORE_VIDEO); transitions(MORE_TRANSITIONS); audio(MORE_AUDIO); colors(MORE_COLOR); speeds(MORE_SPEED); const newer = all.length; speeds(VELOCITY); for (const p of all.slice(newer)) p.tags.push('new');
 const errs: string[] = [], ids = new Set<string>(), sigs = new Map<string, string>();
 for (const p of all) {
   if (ids.has(p.id)) errs.push(`duplicate id ${p.id}`); ids.add(p.id);

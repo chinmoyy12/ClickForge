@@ -55,12 +55,6 @@ export class MediaCache {
     if (/\.(jpe?g|png|webp)$/i.test(m.path) && Math.max(m.w, m.h) <= 4096) return m.path;
     const f = path.join(this.dir, `${this.key(m)}.${m.alpha ? 'png' : 'jpg'}`); if (!fs.existsSync(f)) await run('ffmpeg', ['-v', 'error', '-y', '-i', m.path, '-frames:v', '1', '-vf', "scale='min(4096,iw)':'min(4096,ih)':force_original_aspect_ratio=decrease", '-q:v', '2', f]); return f;
   }
-  /** Motion-interpolated copy of a source range at a higher frame rate, for slow motion. */
-  async flow(m: Media, srcIn: number, srcLen: number, factor: number, id: string, onPct: (p: number) => void): Promise<Media> {
-    const s = srcIn / TICKS, d = srcLen / TICKS, fps = Math.min(240, (m.fps.n / m.fps.d) * factor), f = path.join(this.keep(), `${this.key(m)}_flow_${srcIn}_${srcLen}_${Math.round(fps)}.mp4`);
-    if (!fs.existsSync(f)) { const t = f.replace('.mp4', '.part.mp4'); await run('ffmpeg', ['-y', '-ss', s.toFixed(5), '-t', d.toFixed(5), '-i', m.path, '-an', '-vf', `minterpolate=fps=${fps}:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1`, '-c:v', 'libx264', '-crf', '14', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', t], (e) => { const x = /time=(\d+):(\d+):([\d.]+)/.exec(e); if (x) onPct(Math.min(1, (+x[1] * 3600 + +x[2] * 60 + +x[3]) / d)); }); fs.renameSync(t, f); }
-    return { ...(await probe(f, id)), name: `${m.name} (smooth)`, derivedFrom: m.id };
-  }
   /** Times (s) where the picture changes abruptly. */
   async scenes(m: Media, thresh = 0.3): Promise<number[]> { const { err } = await run('ffmpeg', ['-i', m.path, '-an', '-vf', `scale=320:-2,select='gt(scene,${thresh})',showinfo`, '-f', 'null', '-']); return [...err.matchAll(/pts_time:([\d.]+)/g)].map((x) => +x[1]); }
   size() { let n = 0; for (const f of fs.readdirSync(this.dir)) n += fs.statSync(path.join(this.dir, f)).size; return n; }

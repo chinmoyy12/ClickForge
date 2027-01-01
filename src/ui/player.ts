@@ -26,8 +26,12 @@ export class ProxyProvider implements FrameProvider {
   forget(id: string) { for (const [k, b] of this.cache) if (k.startsWith(`${id}:`)) { this.bytes -= b.width * b.height * 4; b.close(); this.cache.delete(k); } this.stills.delete(id); }
 }
 
+/** Set by the app once both exist, because the rendered preview draws with this player's settings. */
+let done: { has(p: Project, f: number): boolean; picture(p: Project, f: number): ImageBitmap | null; struggled(p: Project, f: number): void; kept(p: Project, f: number): void; forget(id: string): void } | null = null;
+export const useRendered = (r: typeof done) => { done = r; };
+
 class Player {
-  prov = new ProxyProvider(); eng: Engine | null = null; private ctx: AudioContext | null = null; private gain!: GainNode; meterL!: AnalyserNode; meterR!: AnalyserNode; worker = new AudioWorker(); private rev = 0; private nodes = new Map<number, AudioBufferSourceNode>(); private blocks = new Map<number, AudioBuffer>(); private asked = new Set<number>(); private t0 = 0; private from = 0; private raf = 0; private replies = new Map<string, (v: any) => void>(); private loaded = new Set<string>(); private needDraw = true; private lastDraw = -1; private times: number[] = []; private drops = 0; private auto = 1080; private fontKey = ''; listeners = new Set<() => void>(); private sentRev: Project | null = null; private warned = false;
+  prov = new ProxyProvider(); eng: Engine | null = null; private ctx: AudioContext | null = null; private gain!: GainNode; meterL!: AnalyserNode; meterR!: AnalyserNode; worker = new AudioWorker(); private rev = 0; private nodes = new Map<number, AudioBufferSourceNode>(); private blocks = new Map<number, AudioBuffer>(); private asked = new Set<number>(); private t0 = 0; private from = 0; private raf = 0; private replies = new Map<string, (v: any) => void>(); private loaded = new Set<string>(); private needDraw = true; private lastDraw = -1; private times: number[] = []; private drops = 0; private auto = 1080; private dropAt = 0; private began = 0; private fontKey = ''; listeners = new Set<() => void>(); private sentRev: Project | null = null; private warned = false;
   constructor() {
     this.prov.onReady = () => { this.needDraw = true; this.tick(); };
     this.worker.onmessage = (e: MessageEvent) => { const m = e.data; if (m.type === 'block') { if (m.rev !== this.rev) return; const c = this.audio(), b = c.createBuffer(2, BLOCK, SR); b.copyToChannel(m.l, 0); b.copyToChannel(m.r, 1); this.blocks.set(m.index, b); this.asked.delete(m.index); this.schedule(); } else if (m.type === 'peaks') set((s) => ({ peaks: { ...s.peaks, [m.id]: m.peaks } })); else if (m.type === 'reply') { this.replies.get(m.key)?.(m.value); this.replies.delete(m.key); } else if (m.type === 'error') { cf.log('error', m.message); if (m.key) { this.replies.get(m.key)?.(null); this.replies.delete(m.key); } if (!this.warned) { this.warned = true; toast('A sound effect could not be processed. The details are in the log.', 'error'); } } };
@@ -38,23 +42,25 @@ class Player {
   ask<T>(type: string, data: object): Promise<T> { const key = `${type}${Math.random()}`; return new Promise((r) => { this.replies.set(key, r); this.worker.postMessage({ type, key, ...data }); }); }
   /** Decode sound for media once. */
   async loadAudio(m: Media) { if (!m.hasAudio || this.loaded.has(m.id) || m.missing) return; this.loaded.add(m.id); try { const buf = await cf.pcm(m); this.worker.postMessage({ type: 'pcm', id: m.id, buf }, [buf]); this.rev++; this.blocks.clear(); this.asked.clear(); } catch (e) { this.loaded.delete(m.id); toast(`The sound in ${m.name} could not be read.`, 'error'); cf.log('warn', String(e)); } }
-  resetMedia(id: string) { this.loaded.delete(id); this.prov.forget(id); this.eng?.forget(`${id}:`); this.eng?.forget(`img:${id}`); }
+  resetMedia(id: string) { done?.forget(id); this.loaded.delete(id); this.prov.forget(id); this.eng?.forget(`${id}:`); this.eng?.forget(`img:${id}`); }
   private slim(p: Project) { return { ...p, luts: {} }; }
+  private warmUp = 0;
   private changed(p: Project, o: Project) {
+    clearTimeout(this.warmUp); this.warmUp = window.setTimeout(() => this.eng?.warm(get().project), 250);
     this.needDraw = true; const key = p.tracks.flatMap((t) => t.clips.map((c) => (c.text ? c.text.style.font + c.text.style.weight + c.text.style.italic : ''))).join(); if (key !== this.fontKey) { this.fontKey = key; void loadFonts(p).then(() => { this.needDraw = true; this.tick(); }); }
     const sound = (x: Project) => x.tracks.map((t) => (t.kind === 'text' ? 0 : [t.muted, t.solo, t.duck, t.trans, t.clips])), same = p.settings === o.settings && JSON.stringify(sound(p)) === JSON.stringify(sound(o));
     if (!same || !this.sentRev) { this.rev++; this.blocks.clear(); this.asked.clear(); this.worker.postMessage({ type: 'project', project: this.slim(p) }); this.sentRev = p; if (get().playing) this.restart(); else this.warm(); } this.prefetch(p, get().playhead, false); this.tick();
   }
   private warmT = 0; private warm() { clearTimeout(this.warmT); this.warmT = window.setTimeout(() => { const b = Math.floor((get().playhead / fpsOf(get().project.settings.fps)) * SR / BLOCK); this.request(b); this.request(b + 1); }, 350); }
   private request(i: number) { if (i < 0 || this.blocks.has(i) || this.asked.has(i)) return; this.asked.add(i); this.worker.postMessage({ type: 'block', index: i, rev: this.rev }); }
-  size(): [number, number] { const { w, h } = get().project.settings, q = get().quality; const short = Math.min(w, h, q === 'auto' ? this.auto : q), k = short / Math.min(w, h); return [Math.round((w * k) / 2) * 2, Math.round((h * k) / 2) * 2]; }
+  size(): [number, number] { const { w, h } = get().project.settings, q = get().quality; const short = Math.min(w, h, q === 'auto' ? (get().playing ? Math.min(this.auto, get().settings.top) : 1080) : q), k = short / Math.min(w, h); return [Math.round((w * k) / 2) * 2, Math.round((h * k) / 2) * 2]; }
   /** Frames skipped between draws on a slow machine; loading ahead uses the same stride. */
   private stride = 1;
-  prefetch(p: Project, f: number, playing: boolean) { const end = projectEnd(p), list = [...Engine.needs(p, f)]; const n = playing ? 14 : 5, step = playing ? this.stride : 1; for (let i = 1; i <= n; i++) if (f + i * step < end) list.push(...Engine.needs(p, f + i * step)); if (!playing && f > 0) list.push(...Engine.needs(p, f - 1)); this.prov.want(list); }
+  prefetch(p: Project, f: number, playing: boolean) { const end = projectEnd(p), list = [...Engine.needs(p, f)]; const n = playing ? 14 : 5, step = playing ? this.stride : 1; for (let i = 1; i <= n; i++) if (f + i * step < end && !(playing && done?.has(p, f + i * step))) list.push(...Engine.needs(p, f + i * step)); if (!playing && f > 0) list.push(...Engine.needs(p, f - 1)); this.prov.want(list); }
 
   async play() {
     const s = get(), end = projectEnd(s.project); if (!end || s.playing) return; const c = this.audio(); await c.resume(); const range = s.project.inOut; let at = s.playhead; if (at >= end - 1 || (range && s.loop && (at < range[0] || at >= range[1]))) at = range && s.loop ? range[0] : 0;
-    set({ playing: true, playhead: at }); this.from = at; this.times = []; this.drops = 0; this.worker.postMessage({ type: 'project', project: this.slim(s.project) }); this.sentRev = s.project; const fps = fpsOf(s.project.settings.fps), b = Math.floor((at / fps) * SR / BLOCK); this.prefetch(s.project, at, true); for (let i = 0; i < 3; i++) this.request(b + i);
+    /* keep the size that played smoothly, and try one step up after a good while */ if (this.auto < 1080 && performance.now() - this.dropAt > 45000) { this.auto = this.auto < 540 ? 540 : this.auto < 720 ? 720 : 1080; this.dropAt = performance.now(); } set({ playing: true, playhead: at }); this.from = at; this.began = performance.now(); this.times = []; this.drops = 0; this.worker.postMessage({ type: 'project', project: this.slim(s.project) }); this.sentRev = s.project; const fps = fpsOf(s.project.settings.fps), b = Math.floor((at / fps) * SR / BLOCK); this.prefetch(s.project, at, true); for (let i = 0; i < 3; i++) this.request(b + i);
     const t = performance.now(); while ((!this.blocks.has(b) || !this.prov.has(Engine.needs(s.project, at)[0] ?? { media: { kind: 'image', id: '' } as Media, index: 0 }) && Engine.needs(s.project, at).length) && performance.now() - t < 700) await new Promise((r) => setTimeout(r, 15)); if (!get().playing) return; this.t0 = c.currentTime + 0.06; this.schedule(); this.loop();
   }
   private restart() { for (const n of this.nodes.values()) { try { n.stop(); } catch { /* not started yet */ } } this.nodes.clear(); const c = this.audio(); this.from = this.now(); this.t0 = c.currentTime + 0.12; this.schedule(); }
@@ -78,13 +84,24 @@ class Player {
   }
   private queued = false; tick() { if (this.queued) return; this.queued = true; requestAnimationFrame(() => { this.queued = false; this.draw(); }); }
   private draw() {
-    const e = this.eng, s = get(); if (!e || !this.needDraw || e.lost) return; this.needDraw = false; if (this.hold(s.project, Math.min(s.playhead, Math.max(0, projectEnd(s.project) - 1)))) return; const [w, h] = this.size(); e.resize(w, h); const t = performance.now(), f = Math.min(s.playhead, Math.max(0, projectEnd(s.project) - 1));
+    const e = this.eng, s = get(); if (!e || !this.needDraw || e.lost) return; this.needDraw = false; const ready = s.playing && !s.compare ? done?.picture(s.project, s.playhead) : null; if (ready) { const [w, h] = this.size(); e.resize(w, h); e.show(ready); this.count(s.playhead, 0); this.held = 0; this.lastDraw = s.playhead; this.listeners.forEach((l) => l()); return; } if (this.hold(s.project, Math.min(s.playhead, Math.max(0, projectEnd(s.project) - 1)))) return; const [w, h] = this.size(); e.resize(w, h); const t = performance.now(), f = Math.min(s.playhead, Math.max(0, projectEnd(s.project) - 1));
     try { const a = e.render(s.project, f, this.prov); e.present(a); const wait = [...e.missed]; const inexact = e.inexact; if (s.compare) { const b = e.render(s.project, f, this.prov, { bypassFx: true }); e.present(b, 0, s.compareX); } if (!s.playing && (wait.length || inexact)) this.prefetch(s.project, f, false); if (wait.length || inexact) setTimeout(() => { if (!get().playing) { this.prefetch(get().project, get().playhead, false); } }, 250); } catch (x: any) { cf.log('error', `preview: ${x.stack}`); toast(`Preview problem: ${x.message}`, 'error'); }
-    if (s.playing) { e.gl.flush(); const ms = performance.now() - t; this.times.push(performance.now()); while (this.times.length > 45) this.times.shift(); if (this.times.length > 20 && this.times.length % 15 === 0) { const fps = ((this.times.length - 1) * 1000) / (this.times[this.times.length - 1] - this.times[0]), want = fpsOf(s.project.settings.fps); set({ perf: { fps, ms, drop: this.drops } }); if (s.quality === 'auto' && fps < want * 0.85 && this.auto > 360) { this.auto = this.auto > 720 ? 720 : this.auto > 540 ? 540 : 360; this.times = []; } } }
+    if (s.playing) { e.gl.flush(); this.count(f, performance.now() - t); }
     this.lastDraw = f; this.listeners.forEach((l) => l());
   }
+  /** Playback speed over the last frames; steps the preview size down, or marks the stretch as heavy, when it falls behind. */
+  private count(f: number, ms: number) {
+    const s = get(); this.times.push(performance.now()); while (this.times.length > 45) this.times.shift(); if (this.times.length <= 20 || this.times.length % 15 || performance.now() - this.began < 1500) return; const fps = ((this.times.length - 1) * 1000) / (this.times[this.times.length - 1] - this.times[0]), want = fpsOf(s.project.settings.fps); set({ perf: { fps: Math.min(fps, want), ms, drop: this.drops } }); if (!ms) return; if (fps >= want * 0.94) done?.kept(s.project, f); if (fps >= want * 0.85) return; done?.struggled(s.project, f);
+    if (s.quality === 'auto' && this.auto > 360) { const now = Math.min(this.auto, s.settings.top); this.auto = now > 720 ? 720 : now > 540 ? 540 : 360; this.times = []; this.dropAt = performance.now(); if (!s.lookDown) set({ lookDown: true }); }
+  }
+  /** Draw the current frame repeatedly at each size and wait for the graphics card, to learn what this computer can play. */
+  async measure(): Promise<{ h: number; fps: number }[] | null> {
+    const e = this.eng, s = get(); if (!e || !projectEnd(s.project) || s.playing) return null; const { w: pw, h: ph } = s.project.settings, px = new Uint8Array(4), f = Math.min(s.playhead, projectEnd(s.project) - 1), out: { h: number; fps: number }[] = [];
+    for (const q of [360, 540, 720, 1080]) { const k = q / Math.min(pw, ph), done = () => e.gl.readPixels(0, 0, 1, 1, e.gl.RGBA, e.gl.UNSIGNED_BYTE, px); e.resize(Math.round((pw * k) / 2) * 2, Math.round((ph * k) / 2) * 2); for (let i = 0; i < 3; i++) { e.present(e.render(s.project, f, this.prov)); } done(); const t = performance.now(); let n = 0; while (n < 30 && performance.now() - t < 700) { e.present(e.render(s.project, f, this.prov)); done(); n++; } out.push({ h: q, fps: (n * 1000) / (performance.now() - t) }); await new Promise((r) => setTimeout(r, 20)); if (out[out.length - 1].fps < 8) break; }
+    for (const q of [540, 720, 1080]) if (!out.some((x) => x.h === q)) out.push({ h: q, fps: 0 }); this.needDraw = true; this.tick(); return out;
+  }
   /** Paused frames always use full quality again. */
-  sharpen() { if (this.auto !== 1080) { this.auto = 1080; this.needDraw = true; this.tick(); } }
+  sharpen() { this.needDraw = true; this.tick(); }
   levels(): [number, number] { if (!this.ctx || !get().playing) return [0, 0]; const d = new Float32Array(1024), f = (a: AnalyserNode) => { a.getFloatTimeDomainData(d); let m = 0; for (const x of d) if (Math.abs(x) > m) m = Math.abs(x); return m; }; return [f(this.meterL), f(this.meterR)]; }
 }
 export const player = new Player();

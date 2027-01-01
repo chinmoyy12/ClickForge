@@ -1,7 +1,7 @@
 /** Live previews for preset cards: the real preset applied to your selected clip (or a sample scene) in a tiny project, drawn by the real engine. */
-import { SR } from '../audio/dsp'; import { renderAudio } from './sound'; import { applyPreset } from '../core/presets'; import { newClip, newProject, projectEnd } from '../core/project'; import { TICKS, type Clip, type Media, type Preset, type Project } from '../core/types'; import { Engine, type FrameProvider } from '../gl/engine'; import { sceneFor, sceneMedia, SceneProvider } from '../gl/sceneprov';
+import { SR } from '../audio/dsp'; import { renderAudio } from './sound'; import { applyPreset } from '../core/presets'; import { newClip, newProject, projectEnd } from '../core/project'; import { TICKS, type Clip, type Media, type Preset, type Project } from '../core/types'; import { Engine, type FrameProvider } from '../gl/engine'; import { sceneFor, sceneMedia, SceneProvider, useStills } from '../gl/sceneprov';
 import { player } from './player'; import { clipOf, get } from './store';
-const W = 216, H = 270;
+const W = 216, H = 270; void useStills('./stills.webp');
 class Mixed implements FrameProvider { scene = new SceneProvider(W, H, 90); get(m: Media, i: number) { return m.builtin ? this.scene.get(m, i) : player.prov.get(m, i); } }
 class Previewer {
   private eng: Engine | null = null; private prov: Mixed | null = null; private raf = 0; private cur: string | null = null; private actx: AudioContext | null = null; private node: AudioBufferSourceNode | null = null; private sounds = new Map<string, AudioBuffer>();

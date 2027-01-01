@@ -1,0 +1,4 @@
+blank_issues_enabled: false
+contact_links:
+  - { name: Questions and how-to, url: 'https://github.com/chinmoyy12/ClickForge/blob/main/docs/USER_GUIDE.md', about: The user guide covers every part of the editor }
+  - { name: Security problem, url: 'https://github.com/chinmoyy12/ClickForge/security/advisories/new', about: Report it privately }
