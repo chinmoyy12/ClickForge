@@ -16,3 +16,8 @@
 - **No plug-ins** (VST, OpenFX) and no After Effects project import.
 - **The installer is unsigned**, and there is no automatic update.
 - Media paths are absolute. If you move files, use Relink.
+- **3D camera tracker**: assumes one lens setting for the whole shot, so zooming while filming does not solve. Lens distortion is not modelled, which can show at the edges of very wide shots. Objects are not hidden behind things in the footage; use the roto brush for that. Up to 1,200 source frames at a time.
+- **3D objects** do not cast shadows on each other or pass through each other; the layer above is in front. Glass and see-through materials are not supported. GLB files with compression or animation are read without them, or refused with a reason.
+- **Roto brush**: clear edges follow well. When the subject has the same colours and pattern as the background, expect to correct it every second or so. Hair is softened, not separated strand by strand. Cut-outs are made at 432 pixels on the short side.
+- **XML**: the structure and every time in it are tested, but it has not yet been opened in Premiere Pro or Resolve here. Effects, masks, blending and animated text do not carry over, and the export page lists them.
+- **Track and mix effects** are worked out for the whole track at once, so the first play after a change can take a moment on long projects.

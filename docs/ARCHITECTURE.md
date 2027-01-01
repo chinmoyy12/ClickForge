@@ -51,6 +51,22 @@ Every value on a clip is a number or a list of keys, plus optional modifiers. `v
 
 `src/gl/flow.ts` estimates movement between two source frames with WebGL: feature pictures at several sizes, a search from coarse to fine, Lucas-Kanade refinement, and a vote among similar neighbours, forwards and backwards. Where the two directions disagree, a pixel is taken only from the frame that shows it. Results are kept while a slow shot stays between the same two frames. `tests/flow.ts` compares rebuilt frames with real ones.
 
+## Camera tracking
+
+`src/core/klt.ts` follows about 300 corners with sub-pixel accuracy. `src/core/solve.ts` then finds the lens, the camera's path and the points as one least-squares problem: it starts from a flat scene, tries the near-far mirrored reading too, adds pictures one by one, and drops points that never fit. Shots where the camera only turned are recognised. `src/core/camtrack.ts` makes the camera layer and fits surfaces. `tests/unit/solve.test.ts` uses cameras that are known; `tests/camera.ts` films a known room, encodes it, solves it and measures how far placed objects slide.
+
+## 3D objects
+
+`src/core/mesh.ts` makes solids, traces letters from the font, gives outlines thickness, and reads OBJ and GLB. `src/gl/model.ts` draws them with depth and edge smoothing through the same camera as every other layer.
+
+## Roto brush
+
+`src/core/mincut.ts` is an exact minimum-cut solver. `src/core/roto.ts` learns the colours under the strokes, cuts, and then follows the edge with small overlapping windows that fall back on the shape when colours are alike. `tests/roto.ts` measures overlap with shapes that are known exactly.
+
+## Sound desk
+
+`src/audio/studio.ts` holds the processors, loudness meter and sound types. Tracks with effects are processed whole and kept, so a reverb or compressor runs through without a seam at block edges.
+
 ## Rendered preview
 
 `src/ui/rendered.ts` files each finished frame under the identity of everything that shaped it: clips, transitions, settings, beats. Projects are never changed in place, so an edit gives new identities to the touched clips only, and undo restores the old ones.

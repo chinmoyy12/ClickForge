@@ -12,9 +12,18 @@ Timeline, preview, export, 544 presets, keyframes, speed curves, captions from t
 
 413 tools: masks and pen, shape layers, tracking and stabilising, offline person cut-out, null objects, parenting, 3D placement and camera, keyframe panel with graph and modifiers, 36 new effect blocks, a web demo.
 
-## Version 1.3
+## Version 1.3, built
 
-- Fixes from testing on real Windows PCs with NVIDIA, AMD and Intel graphics
+Optical flow on the graphics card, render line, 47 velocity graphs, glass interface, launch animation, tested on a real RTX 3050 laptop.
+
+## Version 1.4, built
+
+3D camera tracker, 3D objects and letters, roto brush, layer timeline, sound desk, XML export, templates.
+
+## Next
+
+- Fixes from testing on AMD and older Intel graphics
+- Objects hidden behind tracked surfaces
 - Offline automatic captions with a local speech model
 - Signed installer and updates
 

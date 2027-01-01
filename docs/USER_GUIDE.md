@@ -39,6 +39,49 @@ Open **Tools** or press Shift+T. Select a clip, then click a tool. If a tool doe
 - **Cut out the person** and **Put text behind the person** run on your computer and take a while on long clips.
 - **Camera.** Add a camera move, then set a different **Depth** on each layer to see them slide past each other.
 
+## Track the camera and add 3D
+
+1. Select a clip, open **Tools**, and choose **3D camera tracker**. It needs movement and detail; about 3 frames a second are solved.
+2. Coloured points appear in the monitor: warm ones are near, cool ones are far. Point at a wall or floor until the target lies flat on it.
+3. Click, and choose what to add. It now moves with the shot.
+
+Hold Shift and click three or more points to choose the surface yourself. If the clip has been moved or turned, use **Reset placement** first. A shot with a cut in it must be split there. If nothing fits, large moving subjects or a zoom lens are the usual reason.
+
+**3D objects** in Tools adds solids, letters and files without tracking. In the Object tab, set the material, where the light comes from, and the ground shadow. **Show on it** puts a photo or clip on the surface.
+
+## Roto brush
+
+1. Select a clip and choose **Roto brush** in Tools. Pick a frame where the subject is clear.
+2. Paint down the middle of what you want to keep. The yellow line is the edge.
+3. Where it is wrong, paint more, or hold Alt and paint what to leave out. `[` and `]` change the brush size.
+4. Press **Follow through the clip**.
+
+To correct a later frame, move to it, open the brush again and paint there. In the Mask tab you can then put text behind the cut-out, blur the rest, or add an outline.
+
+## Layers
+
+Press **Layers** above the timeline, or Shift+L. Each clip has its own row. Open a row to see its values, or select it and press a letter:
+
+| Key | Shows |
+|---|---|
+| P, S, R, T, A | Position, size, rotation, opacity, anchor |
+| M, E, L | Masks, effects, sound level |
+| U | Everything that is animated |
+
+Click the stopwatch to animate a value. Drag numbers sideways to change them. Draw a box round keyframes to choose them, then drag, press F9 to ease, or Ctrl+C and Ctrl+V to copy them to another layer. Drag a name up or down to change what is in front. Drag the link icon onto another layer to follow it.
+
+## Sound
+
+Open the **Sound** page.
+
+- **Mixer**: a fader, balance, mute and solo for each track, and effects on a track or the whole mix. **Measure loudness**, then press a target.
+- **Clip**: choose what the sound is, and it is cleaned and levelled. Double-click the waveform to add volume points, and drag the corner dots to fade.
+- **Record voice** records from the playhead to a WAV file in Music, ClickForge recordings.
+
+## Take an edit elsewhere
+
+In **Export**, choose **XML for other editors** to open the timeline in Premiere Pro or DaVinci Resolve. The page lists what will not carry over. Choose **Template** to save the edit without your footage, so it can be filled with other clips.
+
 ## The render line
 
 The thin line under the ruler shows how each part will play.

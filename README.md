@@ -2,7 +2,7 @@
 
 <img src="docs/images/hero.svg" alt="ClickForge: an anvil mark is struck and a timeline plays. Developed by @chinmoy.fx" width="100%">
 
-**A Windows video editor with 919 one-click presets and 413 motion tools.<br>Real optical flow, a render line, and glass that takes its light from your footage. Works offline.**
+**A Windows video editor with 919 one-click presets and 447 motion tools.<br>3D camera tracking, solid 3D letters, a roto brush, a studio sound desk and real optical flow. Works offline.**
 
 [![Download](https://img.shields.io/github/v/release/chinmoyy12/ClickForge?label=Download&color=e8cb74&labelColor=272727)](https://github.com/chinmoyy12/ClickForge/releases/latest)
 [![Checks](https://img.shields.io/github/actions/workflow/status/chinmoyy12/ClickForge/ci.yml?label=Checks&labelColor=272727)](https://github.com/chinmoyy12/ClickForge/actions/workflows/ci.yml)
@@ -14,6 +14,10 @@
 </div>
 
 <img src="docs/images/effects.webp" alt="Six presets on travel footage: whip pan, shockwave, phonk velocity, word pop captions, warm light leak and glitch reveal" width="100%">
+
+<img src="docs/images/depth.webp" alt="Four moving pictures: points tracked on the Gateway of India, solid letters standing on it, a person cut out with the roto brush, and a title behind him" width="100%">
+
+*Left to right: points found by the camera tracker, solid letters standing in the shot, one brush stroke turned into a cut-out, a title behind it. All made in ClickForge.*
 
 <img src="docs/images/cover.webp" alt="ClickForge editing a vertical Mumbai travel reel" width="100%">
 
@@ -29,13 +33,25 @@ Drop in your clips and a song, pick a style, and ClickForge cuts to the beat and
 | Colour looks | 86 | | Layers | 52 |
 | Text and captions | 62 | | Keyframes | 30 |
 | Speed and velocity graphs | 94 | | Text, time, camera, light, distort, colour, tracking, cut-out, repair | 166 |
-| **Total** | **919** | | **Total** | **413** |
+| **Total** | **919** | | **Total** | **447** |
 
 <img src="docs/images/tools.webp" alt="Six more: heart mask, laser beam, S-curve velocity with optical flow, float, kick zoom and zoom through" width="100%">
 
 ## Tour
 
 <table>
+<tr>
+<td width="50%"><img src="docs/images/track.webp" alt="Tracked points and a target on the Gateway of India"><br><b>3D camera tracker.</b> Works out how the camera moved. Point at a surface and click to stand letters, objects or titles on it.</td>
+<td width="50%"><img src="docs/images/letters.webp" alt="Solid letters reading MUMBAI on the Gateway of India, with material and light controls"><br><b>3D objects.</b> Letters, 17 solids, and GLB or OBJ files, with metal, light, mirrored footage and a shadow on the ground.</td>
+</tr>
+<tr>
+<td><img src="docs/images/roto.webp" alt="Brush strokes on a person with the edge found in yellow"><br><b>Roto brush.</b> Paint what to keep. The edge appears at once, then follows the clip. Paint again to correct any frame.</td>
+<td><img src="docs/images/layers.webp" alt="Layer timeline with switches, parents and keyframes"><br><b>Layer timeline.</b> One layer a row, with switches, blending, parents, and every value and keyframe on the ruler.</td>
+</tr>
+<tr>
+<td><img src="docs/images/mixer.webp" alt="Mixer with faders, meters and an equaliser graph"><br><b>Sound desk.</b> Mixer, parametric EQ, multiband compressor, loudness targets and effects on tracks or the whole mix.</td>
+<td><img src="docs/images/sound.webp" alt="Waveform with a volume line, sound types and loudness buttons"><br><b>Clip sound.</b> Say what a sound is, and it is cleaned and levelled. Draw volume on the waveform. Record your voice.</td>
+</tr>
 <tr>
 <td colspan="2"><img src="docs/images/velocity.webp" alt="A velocity graph on a night drive clip, with the render line turning from red to green"><br><b>Velocity with real optical flow.</b> 55 velocity graphs. New in-between frames follow the movement, live in the preview and in the export. The line under the ruler shows what plays live, what needs rendering and what is ready. Press Enter to render.</td>
 </tr>
@@ -48,7 +64,7 @@ Drop in your clips and a song, pick a style, and ClickForge cuts to the beat and
 <td><img src="docs/images/graph.webp" alt="The keyframe graph showing a sway modifier"><br><b>Keyframes and graph.</b> Drag keys, shape the easing, or add movers such as wiggle, sway and bounce.</td>
 </tr>
 <tr>
-<td><img src="docs/images/fxpoints.webp" alt="A laser beam effect with two draggable points"><br><b>Controls on the picture.</b> Drag positions, corners, light sources and centres straight on the video.</td>
+
 <td><img src="docs/images/colour.webp" alt="Colour page with waveform, vectorscope and histogram"><br><b>Colour.</b> 86 looks, wheels, curves, <code>.cube</code> import and live scopes.</td>
 </tr>
 <tr>
@@ -96,7 +112,7 @@ One WebGL 2 engine draws the preview, the export and the [web demo](https://chin
 flowchart LR
   M[Your clips and music] --> P[Preview copies<br/>and beat analysis]
   P --> T[Timeline project<br/>.cforge file]
-  L[919 presets<br/>413 tools] --> T
+  L[919 presets<br/>447 tools] --> T
   T --> E[WebGL 2 engine<br/>150 shader blocks]
   T --> S[Sound mixer]
   E --> V[Live preview]
