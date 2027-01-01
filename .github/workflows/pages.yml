@@ -22,7 +22,7 @@ jobs:
       - if: steps.pages.outcome != 'success'
         run: echo "::notice title=Demo built, not published::Turn on GitHub Pages in Settings, Pages, Source, GitHub Actions, then run this again."
       - if: steps.pages.outcome == 'success'
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with: { path: site-dist }
       - id: d
         if: steps.pages.outcome == 'success'
