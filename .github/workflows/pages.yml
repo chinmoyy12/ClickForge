@@ -17,7 +17,7 @@ jobs:
       - run: npm ci
       - run: npm run site
       - id: pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
         continue-on-error: true
       - if: steps.pages.outcome != 'success'
         run: echo "::notice title=Demo built, not published::Turn on GitHub Pages in Settings, Pages, Source, GitHub Actions, then run this again."
